@@ -252,7 +252,10 @@ function loco(dt,lock){
     let wx=I.x*Math.cos(az)+I.y*Math.sin(az),wz=-I.x*Math.sin(az)+I.y*Math.cos(az);if(QDIR){wx=QDIR.x;wz=QDIR.z}MV.set(wx,0,wz).normalize();let ty=Math.atan2(wx,wz);
     if(LOCK&&EN.alive&&speed<WALK*1.3){const to=EN.p.clone().sub(model.position);ty=Math.atan2(to.x,to.z)}
     let d=ty-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));const dy=d*(1-Math.exp(-(JP.on?3:8)*dt));yaw+=dy;yawRate=lerp(yawRate,dy/Math.max(dt,1e-3),1-Math.exp(-8*dt))}else yawRate=lerp(yawRate,0,1-Math.exp(-8*dt));
-  if(I.m<=.12&&!lock){MV.set(Math.sin(yaw),0,Math.cos(yaw))}}model.rotation.y=yaw;const px=model.position.x,pz=model.position.z;model.position.addScaledVector(MV,(falling&&!JP.on?Math.max(speed,2.2):speed)*dt*(1-THREE.MathUtils.clamp(slopeK*.55,-.12,.3))); /* en chute, l'élan l'éloigne du rebord */
+  if(I.m<=.12&&!lock){MV.set(Math.sin(yaw),0,Math.cos(yaw))}}model.rotation.y=yaw;
+  /* demi-tour en marche : le granit pivote sur place avant de repartir (pas de pas à reculons) ; au-delà de 105° entre le corps et le déplacement, il ne glisse plus vers l'arrière, il tourne d'abord (≈ 0,1 s) */
+  const fdot=MV.x*Math.sin(yaw)+MV.z*Math.cos(yaw),PVk=!SKon&&!falling&&!lock&&speed<WALK*1.6?THREE.MathUtils.smoothstep(fdot,-.25,.3):1;
+  const px=model.position.x,pz=model.position.z;model.position.addScaledVector(MV,(falling&&!JP.on?Math.max(speed,2.2):speed*PVk)*dt*(1-THREE.MathUtils.clamp(slopeK*.55,-.12,.3))); /* en chute, l'élan l'éloigne du rebord */
   if(gH(model.position.x+MV.x*.2,model.position.z+MV.z*.2)-Math.max(GY,gH(px,pz),gH(model.position.x,model.position.z))>.3){model.position.x=px;model.position.z=pz;speed*=Math.exp(-12*dt)} // mur : on ne grimpe pas plus haut qu'une marche
   gw=lerp(gw,speed>.05?1:0,1-Math.exp(-8*dt));
   const vc=Math.max(speed,AR.vs),r=THREE.MathUtils.smoothstep(vc,WALK,$('vRun')),stride=lerp(CYC.walk.stride,CYC.run.stride,r);
@@ -561,7 +564,9 @@ const pen=(A,Bc)=>{const k=segSeg(A.a,A.b,Bc.a,Bc.b);return{p:A.r+Bc.r-k.d,n:k.c
 const arrowCap=()=>({a:arrow.localToWorld(v3(0,0,-1.3)),b:arrow.localToWorld(v3(0,0,1.2)),r:.04});
 const BODY=['spine_02','spine_01','pelvis','thigh_l','thigh_r'];
 // ---------- banc de test (?qa) : joue tout le moveset et mesure
-function qaReset(){EN.alive=false;EN.g.visible=false;EN.respawn=1e9;t=-1;atk=null;pending=false;pb=0;jy=0;vy=0;jumping=false;airW=0;speed=0;gw=0;phase=0;yaw=0;freeze=0;trauma=0;model.position.set(0,0,0);J={x:0,y:0};GY=0;GV=0;falling=false;slopeK=0;QDIR=null;DROP=0;TPW=0;LANDC=0;TD.l=TD.r=0;Object.assign(JP,{buf:-1,coy:0,ant:-1,on:false,hold:false,cr:0,w:0,y0:0});Object.assign(SK,{ph:0,t:0,w:0,w0:0,cr:0});Object.assign(AR,{ph:0,t:0,v0:0,vs:0,s:{x:0,v:0}});for(const k of['l','r']){Object.assign(FL[k],{lock:false,w:0,c:1,g0:0});lastC[k]=1}for(const n in ARMQ)delete ARMQ[n]}
+function qaReset(){EN.alive=false;EN.g.visible=false;EN.respawn=1e9;t=-1;atk=null;pending=false;pb=0;jy=0;vy=0;jumping=false;airW=0;speed=0;gw=0;phase=0;yaw=0;freeze=0;trauma=0;model.position.set(0,0,0);J={x:0,y:0};GY=0;GV=0;falling=false;slopeK=0;QDIR=null;DROP=0;TPW=0;LANDC=0;TD.l=TD.r=0;Object.assign(JP,{buf:-1,coy:0,ant:-1,on:false,hold:false,cr:0,w:0,y0:0});Object.assign(SK,{ph:0,t:0,w:0,w0:0,cr:0});Object.assign(AR,{ph:0,t:0,v0:0,vs:0,s:{x:0,v:0}});for(const k of['l','r']){Object.assign(FL[k],{lock:false,w:0,c:1,g0:0});lastC[k]=1}for(const n in ARMQ)delete ARMQ[n];CAMQA=false;CQ.p=null;CQ.v=null;CM.yaw=Math.PI;CM.idle=9;CM.pIdle=9;CM.pitch=.5;CM.lead.set(0,0,0);ctl.target.set(0,1,0);camUpd(0)}
+/* banc caméra : l'op 'cam' fait tourner la vraie caméra pendant le scénario (elle tourne derrière le perso, comme en jeu) et mesure son avance, ses à-coups et le cadrage */
+let CAMQA=false;const CQ={p:null,v:null},CAMA=30;
 const SCN={
  idle:[['wait',2]], marche:[['joy',0,-.5],['wait',3]], course:[['joy',0,-1],['wait',3]],
  transitions:[['joy',0,-.4],['wait',1.2],['joy',0,-1],['wait',1.2],['joy',0,-.4],['wait',1.2],['joy',0,0],['wait',1]],
@@ -577,10 +582,12 @@ const SCN={
  saut_marche:[['joy',0,-.5],['wait',1],['jump'],['wait',1.6]], saut_rebond:[['jump'],['wait',.68],['jump'],['wait',1.6]], saut_marche_esc:[['tp',-10.5,-1.5],['go',0,1,.5],['wait',.6],['jump'],['wait',2]], saut_coyote:[['tp',-10.5,4],['go',1,0,.6],['wait',1.12],['jump'],['wait',2]],
  demitour_course:[['joy',0,-1],['wait',1.2],['joy',0,1],['wait',1.5]], demitour_marche:[['joy',0,-.5],['wait',1.2],['joy',0,.5],['wait',1.5]], demitour_lache:[['joy',0,-1],['wait',1.2],['joy',0,1],['wait',.1],['joy',0,0],['wait',1.2]], demitour_saut:[['joy',0,-1],['wait',1.2],['joy',0,1],['wait',.12],['jump'],['wait',1.6]], demitour_esc:[['tp',-10.5,-2.5],['go',0,1,1],['wait',1.1],['go',0,-1,1],['wait',1.5]],
  arret_course:[['joy',0,-1],['wait',1.2],['joy',0,0],['wait',1.6]], arret_marche:[['joy',0,-.5],['wait',1.2],['joy',0,0],['wait',1.6]], arret_relance:[['joy',0,-1],['wait',1.2],['joy',0,0],['wait',.15],['joy',0,-1],['wait',1.2]], arret_saut:[['joy',0,-1],['wait',1.2],['joy',0,0],['wait',.1],['jump'],['wait',1.6]], arret_esc:[['tp',-10.5,-2.5],['go',0,1,1],['wait',1.1],['go',0,1,0],['wait',1.6]], arret_rampe:[['tp',-14.25,-2.5],['go',0,1,1],['wait',1.3],['go',0,1,0],['wait',1.6]],
+ cam_course:[['cam'],['joy',0,-1],['wait',2.5],['joy',0,0],['wait',1.5]], cam_lateral:[['cam'],['joy',1,0],['wait',2],['joy',-1,0],['wait',2],['joy',0,0],['wait',1.5]],
+ cam_zigzag:[['cam'],['joy',1,-.4],['wait',.6],['joy',-1,-.4],['wait',.6],['joy',1,-.4],['wait',.6],['joy',-1,-.4],['wait',.6],['joy',0,0],['wait',1.2]], cam_saut:[['cam'],['joy',0,-1],['wait',1],['jump'],['wait',1.6]], cam_marche:[['cam'],['joy',.5,0],['wait',3],['joy',0,0],['wait',1.5]],
  tete:[['head'],['wait',2.2]], tete_marche:[['joy',0,-.5],['wait',.8],['head'],['wait',2.2]], tete_course:[['joy',0,-1],['wait',1],['head'],['wait',2.4]]};
 function qaRun(){const out={},dt=1/60;
   for(const name in SCN){qaReset();for(let i=0;i<30;i++)update(dt);const R={},hit=(k,v,tt)=>{if(!(k in R))R[k]={max:0,at:0,n:0};if(v>R[k].max){R[k].max=+v.toFixed(3);R[k].at=+tt.toFixed(2)}if(v>0)R[k].n++};
-    let T=0,prevQ={},prevW={},hs=hitStamp,lastHit=-9;const PF={};
+    let T=0,prevQ={},prevW={},hs=hitStamp,lastHit=-9;const PF={},PP=model.position.clone();
     const frame=()=>{update(dt);T+=dt;if(hitStamp!==hs){hs=hitStamp;lastHit=T}model.updateMatrixWorld(true);arrow.updateMatrixWorld(true);
       const AC=arrowCap(),held=pb<.5;
       if(held)for(const n of(t<0?BODY.concat('head'):BODY))if(!(n==='spine_02'&&HK2<.5))hit('flèche→'+n,pen(AC,capW(n)).p-.02,T);
@@ -589,14 +596,17 @@ function qaRun(){const out={},dt=1/60;
       for(const s of['l','r']){const fp=B['foot_'+s].getWorldPosition(new THREE.Vector3());if(FL[s].w>.9&&PF[s]){const dd=Math.hypot(fp.x-PF[s].x,fp.z-PF[s].z);hit('glisse pied_'+s+' (cm/frame)',dd-.004,T)}PF[s]=FL[s].w>.9?fp:null}
       for(const s of['l','r']){const c=capW('foot_'+s),m=c.a.clone().lerp(c.b,.5),gg=Math.min(gH(m.x,m.z),gH(c.a.x,c.a.z),gH(c.b.x,c.b.z)),bot=Math.min(c.a.y,c.b.y)-c.r;hit('pied_'+s+' sous sol',gg+FB0[s]-bot-.02,T);
         if(FL[s].w>.9)hit('pied_'+s+' flotte (appui)',bot-(gH(m.x,m.z)+FB0[s])-.03,T)}
-      {const fv=v3(Math.sin(yaw),0,Math.cos(yaw));if(speed>.3&&!falling)hit('recule (m/s)',-MV.dot(fv)*speed-.05,T)} /* corps tourné d'un côté, déplacement de l'autre */
+      {const fv=v3(Math.sin(yaw),0,Math.cos(yaw)),dv=model.position.clone().sub(PP).setY(0).divideScalar(dt);if(speed>.3&&!falling)hit('recule (m/s)',-dv.dot(fv)-.05,T)}PP.copy(model.position); /* corps tourné d'un côté, déplacement de l'autre */
       if(name==='mur')hit('traverse le mur',-(model.position.x-ZN.esc[1]),T);
       const gnd=atk&&atk.id===3||pb>.3;hit('flèche sous sol',Math.max(gH(AC.a.x,AC.a.z)-AC.a.y,gH(AC.b.x,AC.b.z)-AC.b.y)+AC.r-(gnd?.1:.01),T);
       for(const s of['l','r']){const H=B['thigh_'+s].getWorldPosition(new THREE.Vector3()),K=B['calf_'+s].getWorldPosition(new THREE.Vector3()),A=B['foot_'+s].getWorldPosition(new THREE.Vector3()),
         fwd=v3(0,0,1).applyQuaternion(model.quaternion),mid=H.clone().lerp(A,.5);hit('genou_'+s+' à l\'envers',-(K.clone().sub(mid).dot(fwd))-.01,T)}
       for(const b of order){if(b.name==='weapon_r')continue;const q=b.getWorldQuaternion(new THREE.Quaternion()),pq=prevQ[b.name];if(pq&&freeze<=0){const w=2*Math.acos(Math.min(1,Math.abs(q.dot(pq))))/dt,pw=prevW[b.name];
-        if(pw!==undefined&&T>.5&&T-lastHit>.15)hit('saccade '+b.name,Math.abs(w-pw)-14,T);prevW[b.name]=w}prevQ[b.name]=q}};
-    for(const op of SCN[name]){if(op[0]==='tp'){model.position.set(op[1],0,op[2]);GY=gH(op[1],op[2]);model.position.y=GY;for(let i=0;i<20;i++)update(dt)}else if(op[0]==='go')QDIR={x:op[1],z:op[2],m:op[3]};else if(op[0]==='joy')J={x:op[1],y:op[2]};else if(op[0]==='atk')attack();else if(op[0]==='head')strike();else if(op[0]==='jump')jumpPress();else if(op[0]==='rel')JP.hold=false;else for(let k=0;k<Math.round(op[1]/dt);k++)frame()}
+        if(pw!==undefined&&T>.5&&T-lastHit>.15)hit('saccade '+b.name,Math.abs(w-pw)-14,T);prevW[b.name]=w}prevQ[b.name]=q}
+      if(CAMQA){camUpd(dt);cam.fov=CM.fov;cam.updateProjectionMatrix();cam.updateMatrixWorld();const tv=ctl.target.clone().sub(CQ.p||ctl.target).divideScalar(dt);if(CQ.v&&T>.3)hit('à-coup cam (m/s²)',tv.clone().sub(CQ.v).length()/dt-CAMA,T);CQ.v=CQ.p?tv:null;CQ.p=ctl.target.clone();
+        if(speed>2&&!SK.ph)hit('avance cam (m)',ctl.target.clone().sub(model.position).setY(0).dot(MV)+.001,T);
+        const n=model.position.clone().add(v3(0,1,0)).project(cam);hit('cadre perso (écran)',Math.max(Math.abs(n.x),Math.abs(n.y))-.6,T)}};
+    for(const op of SCN[name]){if(op[0]==='tp'){model.position.set(op[1],0,op[2]);GY=gH(op[1],op[2]);model.position.y=GY;for(let i=0;i<20;i++)update(dt);PP.copy(model.position)}else if(op[0]==='go')QDIR={x:op[1],z:op[2],m:op[3]};else if(op[0]==='joy')J={x:op[1],y:op[2]};else if(op[0]==='atk')attack();else if(op[0]==='head')strike();else if(op[0]==='jump')jumpPress();else if(op[0]==='cam')CAMQA=true;else if(op[0]==='rel')JP.hold=false;else for(let k=0;k<Math.round(op[1]/dt);k++)frame()}
     out[name]=Object.fromEntries(Object.entries(R).filter(([k,v])=>v.max>0))}
   return out}
 // ---------- ennemi n°1 : korrigan

@@ -8,6 +8,72 @@ Chaque séance de polish ajoute une entrée en haut : date, recherche faite (ave
 - Code : jamais de commentaire `//` en fin de ligne suivi de code ; utiliser `/* … */`.
 - Granit : lourd, inertie, impacts au sol. Course nerveuse façon Mario.
 
+## 18/12/2026, 9 h — Banc caméra + pivot sur place au demi-tour en marche
+
+**Recherche** — sujet : la caméra de déplacement et son regard anticipé.
+- Itay Keren, « Scroll Back » (GDC 2015) : *Defender* vise un point à environ **25 % de la largeur d'écran devant** le vaisseau ; *Super Mario Bros.* décentre aussi de ≈ 25 % et la caméra **accélère pour rattraper** au lieu de passer de 0 à pleine vitesse en une image ; *Super Mario World* garde sa cible au demi-tour jusqu'à un seuil ; la position extrapolée par la vitesse marche mal pour les sauts ; lissage conseillé : SmoothDamp / ressort plutôt qu'un lerp. [Game Developer](https://www.gamedeveloper.com/design/scroll-back-the-theory-and-practice-of-cameras-in-side-scrollers) · [GDC Vault](https://www.gdcvault.com/play/1022243/contactUs)
+- John Nesky (caméra de *Journey*), « 50 Game Camera Mistakes » (GDC 2014) : n° 22, montrer à l'avance ce que le joueur doit voir ; n° 23, se guider sur la **vitesse réelle** du perso, pas sur le stick. [GDC Vault](https://gdcvault.com/play/1020460/50-Camera) · [résumé Habr](https://habr.com/en/post/272401)
+- Unity Cinemachine (réglages « Lookahead ») : anticipation de **0 à 1 s**, lissage de 0 à 30, option « ignorer Y » ; plus d'anticipation = plus de tremblement si l'animation est bruitée. [Doc Unity](https://docs.unity3d.com/Packages/com.unity.cinemachine@3.1/api/Unity.Cinemachine.LookaheadSettings.html)
+- Little Polygon (*Solar Ash*) : suivi projeté au sol pour ignorer les sauts ; **pas de lissage horizontal**, sinon la caméra traîne. [Third Person Cameras in Games](https://hn.jakechampion.name/reader/https://blog.littlepolygon.com/posts/cameras)
+- Pendant la séance, la passe caméra manuelle de 8 h 45 (ci-dessous) a été poussée avec le même regard anticipé (vitesse × 0,32 s, ≤ 1,7 m) : ma version (même principe, ressort critique, plafond à 40 % de l'écran visible) a été **abandonnée** pour ne pas doubler la sienne. J'ai gardé le banc pour la mesurer.
+
+**Changé** (`web/index.html`, `tools/qa.py`)
+- **Banc caméra** : l'op `cam` fait tourner la vraie caméra pendant un scénario (avec son recentrage derrière le perso, comme en jeu). 5 scénarios `cam_course`, `cam_lateral` (aller, demi-tour, arrêt), `cam_zigzag`, `cam_saut`, `cam_marche`. 3 colonnes : **avance cam** (m devant le perso, info), **à-coup cam** (accélération de la cible au-delà de 30 m/s²), **cadre** (perso à plus de 60 % du centre de l'écran). `qaReset` remet la caméra en place entre deux scénarios (sinon le stick part dans une autre direction).
+- Mesures brutes de la caméra de 8 h 45 (1280×720 / téléphone 390×844) : avance max 1,1 m / 1,5 m en course ; à-coup max 30 / 33 m/s² au début du dérapage latéral, 27 / 29 en zigzag, 16 en course ; cadre max 0,18 / 0,32 de l'écran. Tout est vert au seuil.
+- Essai non retenu : remplacer le lissage de l'avance (lerp 1,8 / 1,2) par un ressort critique (ω 3,2 / 2,2) : à-coups −15 à −20 % (30 → 25,5 en dérapage, 27 → 22 en zigzag) et avance plus réactive en zigzag (0,09 → 0,26 m), mais perso plus décentré en portrait au demi-tour (cadre 0,32 → 0,49). Gain trop mince pour retoucher un réglage fait à l'œil sur téléphone : à rejuger en jouant.
+- **Pivot sur place au demi-tour en marche** (backlog) : en marche, si le déplacement part à plus de ≈ 105° du corps, l'Ankou ne glisse plus vers l'arrière : il pivote d'abord (≈ 0,1 s, 6 images), puis repart. Le recul passe de 0,7 m/s à 0 sur `demitour_marche`. Pas en course (le dérapage s'en occupe), ni en verrouillage, ni en l'air.
+- La colonne **recule** mesure maintenant le déplacement réel du corps (avant : la vitesse commandée, qui ne voyait pas le pivot). Toutes les autres lignes donnent les mêmes valeurs qu'avant.
+
+**Banc** (lignes existantes identiques à la séance de 7 h 30 à ±0,1 près, sauf `demitour_marche` : recule 0,7 m/s → ok, glisse 0,6 → 0,5 cm)
+```
+scénario                  flèche              bras               sol             genou            glisse           saccade            recule        avance cam        à-coup cam             cadre
+idle                          ok                ok                ok                ok                ok                ok                ok                ok                ok                ok
+marche                        ok                ok                ok                ok      0.3cm@1.97                 ok                ok                ok                ok                ok
+course                        ok                ok                ok                ok      0.5cm@0.47       1.2  @2.6                  ok                ok                ok                ok
+transitions                   ok                ok                ok                ok      2.8cm@2.57       6.9  @1.45                 ok                ok                ok                ok
+virage_course                 ok      0.2cm@2.15                 ok                ok      0.6cm@1.25       2.0  @2.6                  ok                ok                ok                ok
+fauche                        ok      8.5cm@0.05                 ok                ok                ok     16.0  @0.58                 ok                ok                ok                ok
+combo                         ok     10.3cm@0.43                 ok                ok                ok    125.0  @1.57                 ok                ok                ok                ok
+combo_marche                  ok      9.8cm@0.93                 ok                ok      0.3cm@1.97      69.9  @1.08                 ok                ok                ok                ok
+combo_course                  ok     11.3cm@1.43                 ok                ok      0.5cm@0.47     137.2  @2.12                 ok                ok                ok                ok
+esc_monte                     ok                ok                ok                ok      0.2cm@1.92      15.6  @1.8                  ok                ok                ok                ok
+esc_descend                   ok                ok                ok                ok      1.1cm@4.27      14.1  @2.4                  ok                ok                ok                ok
+esc_course                    ok                ok      3.7cm@0.83      20.2cm@2.22       0.5cm@0.47      43.1  @2.3                  ok                ok                ok                ok
+rampe_marche                  ok                ok                ok                ok      0.2cm@1.97       6.9  @3.25                 ok                ok                ok                ok
+rampe_course                  ok                ok      1.9cm@2.57      19.0cm@2.47       0.5cm@0.47      13.7  @0.97                 ok                ok                ok                ok
+rochers_marche                ok                ok                ok                ok      0.4cm@5.85       7.8  @2.5                  ok                ok                ok                ok
+rochers_course                ok                ok                ok      5.0cm@1.93       0.5cm@0.47      14.2  @0.7                  ok                ok                ok                ok
+devers                        ok                ok                ok                ok      0.3cm@4.3        9.7  @2.48                 ok                ok                ok                ok
+chute                         ok                ok      2.4cm@1.3                  ok      0.2cm@2.5       13.0  @1.43                 ok                ok                ok                ok
+mur                           ok                ok     20.0cm@0.23       9.9cm@1.2                  ok     36.6  @1.08                 ok                ok                ok                ok
+saut                          ok                ok                ok                ok                ok      2.3  @0.77                 ok                ok                ok                ok
+saut_court                    ok                ok                ok                ok                ok                ok                ok                ok                ok                ok
+saut_course                   ok                ok      2.3cm@1.78       0.2cm@2.13       0.5cm@0.47       8.0  @1.08                 ok                ok                ok                ok
+saut_marche                   ok                ok                ok                ok                ok      8.6  @1.08                 ok                ok                ok                ok
+saut_rebond                   ok                ok                ok                ok                ok     21.3  @0.85                 ok                ok                ok                ok
+saut_marche_esc                ok                ok                ok                ok      0.2cm@2.45      14.6  @0.68                 ok                ok                ok                ok
+saut_coyote                   ok                ok                ok                ok      0.4cm@2.93      18.0  @1.13                 ok                ok                ok                ok
+demitour_course                ok      1.2cm@1.43                 ok                ok      0.5cm@0.47       0.8  @1.9                  ok                ok                ok                ok
+demitour_marche                ok                ok                ok                ok      0.5cm@1.97       9.5  @1.22                 ok                ok                ok                ok
+demitour_lache                ok      1.0cm@1.45                 ok                ok      0.5cm@0.47                 ok                ok                ok                ok                ok
+demitour_saut                 ok      0.5cm@1.38                 ok      3.1cm@2.25       0.5cm@0.47      14.6  @2.08                 ok                ok                ok                ok
+demitour_esc                  ok      0.1cm@1.33       5.2cm@1.63      19.5cm@2.03       0.7cm@1.78      32.4  @2.13                 ok                ok                ok                ok
+arret_course                  ok                ok                ok                ok      0.5cm@0.47       8.9  @1.58                 ok                ok                ok                ok
+arret_marche                  ok                ok                ok                ok                ok                ok                ok                ok                ok                ok
+arret_relance                 ok                ok                ok                ok      0.5cm@0.47       2.0  @1.37                 ok                ok                ok                ok
+arret_saut                    ok                ok                ok                ok      0.5cm@0.47       2.2  @2.07                 ok                ok                ok                ok
+arret_esc                     ok                ok      3.7cm@0.83       7.6cm@0.63       0.5cm@0.47      23.2  @1.13                 ok                ok                ok                ok
+arret_rampe                   ok                ok      0.3cm@0.67       5.6cm@0.63       0.5cm@0.47      13.7  @0.97                 ok                ok                ok                ok
+cam_course                    ok                ok                ok                ok      0.5cm@2.57       8.4  @2.88                 ok      1.1m @2.73                 ok                ok
+cam_lateral                   ok      0.2cm@2.23                 ok                ok      0.8cm@3.43       3.4  @4.3                  ok      0.5m @4.23       0.3  @2.23                 ok
+cam_zigzag                    ok      1.6cm@0.83                 ok                ok      1.1cm@2.47       1.8  @1.82                 ok      0.1m @1.57                 ok                ok
+cam_saut                      ok                ok      2.3cm@1.78       0.2cm@2.13       0.5cm@0.47       8.0  @1.08                 ok      0.9m @2.6                  ok                ok
+cam_marche                    ok                ok                ok                ok      0.5cm@2.75                 ok                ok                ok                ok                ok
+tete                          ok      2.2cm@1.83                 ok                ok                ok     74.1  @0.68                 ok                ok                ok                ok
+tete_marche                   ok      5.8cm@0.92                 ok                ok                ok     95.4  @1.03                 ok                ok                ok                ok
+tete_course                   ok      2.7cm@2.83                 ok                ok      0.5cm@2.98     128.0  @2.85                 ok                ok                ok                ok
+```
+
 ## 18/12/2026, 8 h 45 — Passe caméra (séance manuelle, à la demande de Jérémy)
 
 **Constat** : sur téléphone en portrait, l'objectif « 200 mm » (7° vertical) ne laissait que ≈ 3 m de large autour du perso ; caméra centrée sur le perso (rien devant en course), suivi vertical aussi raide que l'horizontal, recentrage seulement à l'arrêt.
@@ -206,7 +272,9 @@ Banc vert sur marche, course, virages, escalier (montée/descente), rampe 20°/3
 - Glissade sur pente raide, sol glissant
 - Équilibre sur poutre / crête étroite
 - Sons de pas selon le sol, poussière selon la vitesse
-- Caméra : regard anticipé dans la direction de course, cadrage en pente
+- Caméra : cadrage en pente (regarder plus bas en descente, plus haut en montée)
+- Caméra : à-coup de la cible au début du dérapage (30 m/s², 33 en portrait) : le dérapage freine à 18 m/s² et l'avance suit ; essayer le ressort critique sur l'avance (−15 à −20 %, mesuré) ou une avance qui ne se replie qu'après le pivot (Super Mario World garde sa cible au demi-tour)
+- Caméra : le suivi horizontal (λ 7) crée encore ≈ 0,7 m de retard en course qui mange une partie de l'avance ; essayer le suivi sans lissage horizontal de Solar Ash
 - Genou à l'envers déjà présent en course dans l'escalier (20 cm), la rampe (19 cm), les rochers (5 cm) et contre le mur (10 cm) — révélé par la nouvelle colonne du banc
 - Saut : saccade de 18 à 21 au rebond immédiat et au saut coyote (décollage depuis l'écrasement de réception) ; lisser la sortie de LANDC au décollage
 - Saut : vérifier au toucher sur téléphone (bouton SAUT à côté de TÊTE) ; régler hauteur et anticipation à l'œil, éventuellement curseurs dans Réglages
@@ -216,5 +284,5 @@ Banc vert sur marche, course, virages, escalier (montée/descente), rampe 20°/3
 - Demi-tour : side flip (saut pendant le dérapage = saut arrière vrillé, plus haut, vers le stick) comme Mario 64
 - Demi-tour : régler la pose à l'œil (talon qui racle plus visible, pied de tête au sol) ; le bras gauche frôle le buste de 1,2 cm quand le buste part en arrière
 - Demi-tour dans l'escalier : pied 5 cm sous le sol à la relance (1,63 s) et genou à l'envers 19,5 cm (déjà présent en course dans l'escalier)
-- Demi-tour en marche : petite saccade (9,5) et 0,7 m/s à reculons pendant 1 image — ralentir un peu le pivot en marche (granit)
+- Demi-tour en marche : petite saccade (9,5) au pivot ; le pivot sur place pourrait avoir son pas (pied d'appui qui tourne, petit tassement du bassin)
 - Demi-tour : traces de raclement au sol (décalcomanie qui s'efface) et flèche qui part en avant par inertie puis revient
