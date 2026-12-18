@@ -7,6 +7,7 @@ Chaque séance de polish ajoute une entrée en haut : date, recherche faite (ave
 - Petits pas : 1 ou 2 améliorations par séance, vérifiées. Si le banc régresse sur la locomotion, on annule.
 - Code : jamais de commentaire `//` en fin de ligne suivi de code ; utiliser `/* … */`.
 - Granit : lourd, inertie, impacts au sol. Course nerveuse façon Mario.
+- **Focus SOCLE uniquement** (demande de Jérémy, 18/12 9 h) : pas de mécaniques spéciales (tête détachable, flèche-outil, eau, blocs, sols fragiles…) tant qu'il ne l'a pas demandé. Ordre : interactions de base, puis socle ci-dessous, puis corrections.
 
 ## 18/12/2026, 9 h — Banc caméra + pivot sur place au demi-tour en marche
 
@@ -283,6 +284,16 @@ Banc vert sur marche, course, virages, escalier (montée/descente), rampe 20°/3
 4. **Ramasser à hauteur du corps** : objet sur un muret ou une table (≈ 1 m) ; il tend le bras sans plier les genoux, buste légèrement penché, saisie, ramène l'objet contre lui.
 Pour chacun : scénarios de banc (approche, interaction, annulation, depuis la course) et capture.
 
+**SOCLE ensuite, dans cet ordre :**
+5. **Vitesse analogique** : de la marche lente au trot puis à la course selon l'inclinaison du stick (cycles mélangés en continu, plus deux allures seulement).
+6. **Pivot sur place** : à l'arrêt, il tourne en piétinant (petits pas, bassin qui tasse) au lieu de pivoter d'un bloc.
+7. **Regard** : la tête (puis un peu le buste) suit le point d'intérêt le plus proche : ennemi, objet interactif, porte ; retour au neutre en douceur.
+8. **Déplacement verrouillé** : avec le verrouillage, marche de côté et à reculons face à la cible (cycles latéral et arrière).
+9. **Bord du vide** : arrêt au bord en marche (pas en course), vacillement, il ne tombe que si on insiste.
+10. **Enjamber / se hisser** : rebord de 30 à 60 cm (enjambée), puis 1 à 1,5 m (se hisser).
+11. **Obstacles** : trébucher sur un petit caillou ; réaction quand il cogne un mur au lieu de patiner contre.
+12. **Mort et réapparition** basiques.
+
 - Virage serré qui penche (à pleine course, sans aller jusqu'au dérapage)
 - Départ (impulsion) dédié : premier pas qui pousse, buste en avant (l'arrêt est fait)
 - Arrêt : la pose du pied planté reste celle du cycle (à 0,38 s la jambe arrière est encore en l'air) ; essayer une vraie pose « pied de tête planté devant, jambe arrière qui ramène » et un pas de rattrapage si le pied libre est loin
@@ -290,9 +301,6 @@ Pour chacun : scénarios de banc (approche, interaction, annulation, depuis la c
 - Arrêt : régler à l'œil sur téléphone (seuil 2,8 m/s, 13 m/s², buste 7°) ; arrêt intermédiaire depuis la marche rapide ?
 - Arrêt : la flèche pourrait partir en avant par inertie puis revenir (même ressort que le buste)
 - Idle vivant : respiration de pierre, micro-ajustements, variations après quelques secondes
-- Enjamber / escalader un rebord de 30 à 60 cm
-- Glissade sur pente raide, sol glissant
-- Équilibre sur poutre / crête étroite
 - Sons de pas selon le sol, poussière selon la vitesse
 - Caméra : cadrage en pente (regarder plus bas en descente, plus haut en montée)
 - Caméra : à-coup de la cible au début du dérapage (30 m/s², 33 en portrait) : le dérapage freine à 18 m/s² et l'avance suit ; essayer le ressort critique sur l'avance (−15 à −20 %, mesuré) ou une avance qui ne se replie qu'après le pivot (Super Mario World garde sa cible au demi-tour)
@@ -303,8 +311,9 @@ Pour chacun : scénarios de banc (approche, interaction, annulation, depuis la c
 - Saut : la flèche ne réagit pas au saut (rebond de la flèche au décollage et à la réception)
 - Sauter sur une marche haute ou un rocher : aujourd'hui le mur bloque à 30 cm au-dessus du corps en l'air ; tester la montée sur un rebord de 60 cm
 - Saut + attaque en l'air : à décider (aujourd'hui l'arme et la tête sont possibles en l'air, non testé)
-- Demi-tour : side flip (saut pendant le dérapage = saut arrière vrillé, plus haut, vers le stick) comme Mario 64
 - Demi-tour : régler la pose à l'œil (talon qui racle plus visible, pied de tête au sol) ; le bras gauche frôle le buste de 1,2 cm quand le buste part en arrière
 - Demi-tour dans l'escalier : pied 5 cm sous le sol à la relance (1,63 s) et genou à l'envers 19,5 cm (déjà présent en course dans l'escalier)
 - Demi-tour en marche : petite saccade (9,5) au pivot ; le pivot sur place pourrait avoir son pas (pied d'appui qui tourne, petit tassement du bassin)
 - Demi-tour : traces de raclement au sol (décalcomanie qui s'efface) et flèche qui part en avant par inertie puis revient
+
+**Plus tard (hors socle, ne pas faire sans demande)** : glissade sur pente raide et sol glissant · équilibre sur poutre · side flip au demi-tour · tête détachable · flèche-outil (perche, piquet, levier, pont) · marcher au fond de l'eau · pousser des blocs · sols qui cèdent · repos-écoute · charrette de l'Ankou.
