@@ -7,7 +7,9 @@ html,body{margin:0;height:100%;background:#1b1d1f;color:#ddd;font:13px system-ui
 #st{position:fixed;top:10px;left:10px;background:#0008;padding:6px 10px;border-radius:6px}
 #joy{position:fixed;left:24px;bottom:28px;width:130px;height:130px;border-radius:50%;background:#ffffff14;border:2px solid #ffffff30}
 #knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:#ffffff55}
-#go{position:fixed;right:24px;bottom:40px;width:104px;height:104px;border-radius:50%;border:0;background:#c33;color:#fff;font:800 15px system-ui;box-shadow:0 4px 0 #811}
+#atk{position:fixed;right:22px;bottom:36px;width:108px;height:108px;border-radius:50%;border:0;background:#d9a441;color:#1b1d1f;font:800 16px system-ui;box-shadow:0 4px 0 #8a6420}
+#atk:active{transform:translateY(3px);box-shadow:0 1px 0 #8a6420}
+#go{position:fixed;right:142px;bottom:24px;width:76px;height:76px;border-radius:50%;border:0;background:#c33;color:#fff;font:800 15px system-ui;box-shadow:0 4px 0 #811}
 #go:active{transform:translateY(3px);box-shadow:0 1px 0 #811}
 details{position:fixed;top:8px;right:8px;background:#000a;padding:8px 10px;border-radius:8px;max-width:220px}
 summary{cursor:pointer;font-weight:700}
@@ -20,7 +22,7 @@ details label{display:flex;flex-direction:column;font-size:11px;margin-top:6px}
 </head><body>
 <div id="st">Chargement du modèle…</div>
 <div id="joy"><div id="knob"></div></div><div id="mode">à l'arrêt</div>
-<button id="go">FRAPPE</button><button id="pz" aria-label="Pause">❚❚</button>
+<button id="atk">ARME</button><button id="go">TÊTE</button><button id="pz" aria-label="Pause">❚❚</button>
 <details><summary>Réglages</summary>
 <label>Marche → course (m/s) <input type="range" id="vRun" min="2.5" max="6" step=".1" value="4.2"></label>
 <label>Saisie <input type="range" id="tGrab" min=".08" max="1" step=".02" value=".2"></label>
@@ -69,6 +71,18 @@ function applyPose(){for(const b of order){const p=b.parent,pb=p.isBone,dp=pb?D[
   const pw=pb?D[p.name].clone().multiply(RW[p.name]):AW0.clone();b.quaternion.copy(pw.invert().multiply(D[b.name].clone().multiply(RW[b.name])));b.position.copy(RP[b.name])}}
 const set=(n,q)=>own[n].copy(q),LO={},IK={},FOOT0={};let plantZ=0;let blendK=1;
 
+// ---------- arme : flèche empennée géante (pointe en silex)
+const arrow=new THREE.Group();{
+  const wood=new THREE.MeshStandardMaterial({color:0x6b4a2f,roughness:.8}),flint=new THREE.MeshStandardMaterial({color:0x2a2d31,roughness:.35}),
+    fea=new THREE.MeshStandardMaterial({color:0xe9e2d0,roughness:.9,side:THREE.DoubleSide}),red=new THREE.MeshStandardMaterial({color:0x8e1f1f,roughness:.7});
+  const add=(g,m,z)=>{const o=new THREE.Mesh(g,m);o.position.z=z;o.castShadow=true;arrow.add(o);return o};
+  const sh=add(new THREE.CylinderGeometry(.032,.036,2.25,10),wood,-.175);sh.rotation.x=Math.PI/2;
+  const hd=new THREE.ConeGeometry(.14,.44,4);hd.rotateX(Math.PI/2);hd.scale(1,.3,1);add(hd,flint,1.17);
+  const cl=add(new THREE.CylinderGeometry(.045,.045,.09,10),red,.93);cl.rotation.x=Math.PI/2;
+  const nk=add(new THREE.CylinderGeometry(.045,.04,.07,10),red,-1.3);nk.rotation.x=Math.PI/2;
+  const vs=new THREE.Shape([new THREE.Vector2(-1.27,.03),new THREE.Vector2(-.78,.03),new THREE.Vector2(-.92,.2),new THREE.Vector2(-1.32,.19)]);
+  for(let i=0;i<3;i++){const g=new THREE.Group(),v=new THREE.Mesh(new THREE.ShapeGeometry(vs),i?fea:red);v.rotation.y=-Math.PI/2;v.castShadow=true;g.add(v);g.rotation.z=i*Math.PI*2/3;arrow.add(g)}
+  S.add(arrow)}
 // ---------- entrées : joystick + clavier
 const joy=document.getElementById('joy'),knob=document.getElementById('knob'),modeEl=document.getElementById('mode');let J={x:0,y:0},jid=null;
 function jmove(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-65)/55,y=(e.clientY-r.top-65)/55;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}J={x,y};knob.style.left=40+x*55+'px';knob.style.top=40+y*55+'px'}
@@ -133,7 +147,7 @@ function step(r,s){thud(lerp(.15,.45,r));trauma=Math.min(1,trauma+lerp(.0,.12,r)
 // ---------- coup de tête
 const ease={io:t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,in3:t=>t*t*t,out:t=>1-(1-t)*(1-t)};
 let big=false,hopped=false,jumping=false,vy=0,jy=0,airW=0;const GRAV=22;let t=-1,pending=false,freeze=0,impacted=false,trauma=0,fovK=0;const sq={x:1,v:0};const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function strike(){if(ready&&t<0&&!paused)pending=true}
+function strike(){if(ready&&t<0&&!paused&&!atk){pending=true;PLW.p.copy(model.localToWorld(v3(.6,1.32,.3)));PLW.d.copy(v3(.08,-1,.04).normalize())}}
 document.getElementById('go').addEventListener('pointerdown',e=>{e.preventDefault();strike()});
 const H_UP=v3(0,2.25,-.05),H_BACK=v3(0,2.35,-.4),H_GND=v3(0,.3,.45),NECK=new THREE.Vector3(),tmp=new THREE.Vector3();
 let rLoco=0;const SH=new THREE.Vector3();
@@ -208,18 +222,55 @@ function feet(plantW,heel){model.updateMatrixWorld(true);
     if(plantW>0){tg=fm.clone().lerp(pl,plantW);tg.y=Math.max(tg.y,ANK-model.position.y);w=1}
     else if(fw.y<ANK-.003&&airW<.5){tg=fm.clone();tg.y=ANK-model.position.y;w=1}
     if(tg)ikChain('thigh_'+s,'calf_'+s,'foot_'+s,'pelvis',model.localToWorld(tg),w,v3(0,0,1),qx(heel).multiply(RW['foot_'+s]))}}
+// ---------- combo à l'arme : fauche / coup vertical / estoc (startup, active, recovery)
+const lerpV=(a,b,k)=>a.clone().lerp(b,k),lerpN=(a,b,k)=>a.clone().lerp(b,k).normalize(),deg=Math.PI/180;
+let atk=null,pb=0,PLW={p:new THREE.Vector3(),d:v3(0,-1,0)},HELD={p:new THREE.Vector3(),d:v3(0,1,0)};
+function carryGD(r){const G=v3(lerp(-.02,0,r)+.03*Math.sin(phase)*gw,lerp(1.02,.98,r)+bobY(r)*.5,lerp(.34,.42,r)),d=v3(lerp(.45,.15,r),lerp(.85,.3,r),lerp(.25,.95,r)).normalize();return{G,d}}
+const seg=(t,A)=>t<A.s?[0,t/A.s]:t<A.s+A.a?[1,(t-A.s)/A.a]:[2,Math.min(1,(t-A.s-A.a)/A.r)];
+const ATK=[
+ {n:'fauche',s:.16,a:.1,r:.34,hit:.5,f(i,u,C){let ph,tw,cr;if(i===0){const e=ease.out(u);ph=lerp(-30,-120,e);tw=lerp(0,-.6,e);cr=.2*e}else if(i===1){const e=ease.io(u);ph=lerp(-120,100,e);tw=lerp(-.6,.7,e);cr=.3}else{ph=100;tw=.7;cr=.3}
+   const a=ph*deg;return{G:v3(Math.sin(a)*.45,.98,Math.cos(a)*.45),d:v3(Math.sin(a),-.08,Math.cos(a)),lean:.08,tw,cr,step:0}}},
+ {n:'vertical',s:.2,a:.09,r:.42,hit:.99,ground:true,f(i,u,C){let a,lean,cr;if(i===0){const e=ease.out(u);a=lerp(70,135,e);lean=lerp(0,-.4,e);cr=lerp(0,-.05,e)}else if(i===1){const e=u*u*u;a=lerp(135,-48,e);lean=lerp(-.4,.6,e);cr=lerp(-.05,.6,e)}else{a=-48;lean=.6;cr=.6}
+   a*=deg;const d=v3(0,Math.sin(a),Math.cos(a));return{G:v3(0,1.3,.05).addScaledVector(d,.45),d,lean,tw:0,cr,step:0}}},
+ {n:'estoc',s:.14,a:.08,r:.36,hit:.6,f(i,u,C){const P0=v3(.05,1.05,-.1),P1=v3(0,1.08,.7);if(i===0){const e=ease.out(u);return{G:lerpV(C.G,P0,e),d:lerpN(C.d,v3(0,0,1),e),lean:lerp(0,-.12,e),tw:lerp(0,-.3,e),cr:.1*e,step:0}}
+   if(i===1){const e=ease.out(u);return{G:lerpV(P0,P1,e),d:v3(0,-.03,1),lean:lerp(-.12,.4,e),tw:lerp(-.3,.1,e),cr:.25,step:.45/this.a}}return{G:P1,d:v3(0,-.03,1),lean:.4,tw:.1,cr:.25,step:0}}}];
+function attack(){if(!ready||paused||t>=0||pending)return;if(!atk){atk={id:0,t:0,q:false,hd:false};swish()}else if(atk.t>ATK[atk.id].s*.5)atk.q=true}
+document.getElementById('atk').addEventListener('pointerdown',e=>{e.preventDefault();attack()});addEventListener('keydown',e=>{if(e.code==='KeyJ')attack()});
+function attackPose(dt,r){
+  atk.t+=dt;let A=ATK[atk.id];
+  if(atk.q&&atk.t>=A.s+A.a+.05){atk={id:(atk.id+1)%3,t:0,q:false,hd:false};A=ATK[atk.id];swish()}
+  if(atk.t>=A.s+A.a+A.r){atk=null;return false}
+  const C=carryGD(r),[i,u]=seg(atk.t,A),P=A.f(i,u,C),kA=Math.min(1,atk.t/.05)*(i===2?1-ease.io(u):1);
+  if(i===1&&u>=A.hit&&!atk.hd||i===2&&!atk.hd){atk.hd=true;const tip=model.localToWorld(P.G.clone().addScaledVector(P.d.clone().normalize(),1.37));
+    if(A.ground){tip.y=0;burst(tip);freeze=.1;trauma=Math.min(1,trauma+.7);thump()}else{freeze=.06;trauma=Math.min(1,trauma+.35);thud(.5)}sq.x=1}
+  if(P.step&&i===1){model.position.x+=Math.sin(yaw)*P.step*dt;model.position.z+=Math.cos(yaw)*P.step*dt}
+  for(const n of['spine_01','spine_02'])own[n].copy(LO[n]).slerp(qy(P.tw*.5).multiply(qx(P.lean*.5)),kA);
+  for(const[s,k]of[['l',1],['r',.75]])for(const[n,q]of[['thigh_',qx(-.55*P.cr)],['calf_',qx(1.0*P.cr)],['foot_',qx(-.45*P.cr)]])own[n+s].copy(LO[n+s]).slerp(q.slerp(LO[n+s],gw),kA);
+  applyPose();const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert();
+  B.pelvis.position.copy(RP.pelvis).add(v3(0,lerp(-.25*P.cr*kA,bobY(r),gw),0).applyQuaternion(rq));feet((1-gw)*kA,0);if(gw>.3)steps(r);
+  holdWeapon(lerpV(C.G,P.G,kA),lerpN(C.d,P.d,kA));return true}
+function holdWeapon(G,d){
+  const Gw=model.localToWorld(G.clone()),dw=d.clone().normalize().applyQuaternion(model.quaternion);HELD.p.copy(Gw);HELD.d.copy(dw);
+  if(pb>.001){Gw.lerp(PLW.p,pb);dw.lerp(PLW.d,pb).normalize()}
+  arrow.position.copy(Gw);arrow.quaternion.setFromUnitVectors(v3(0,0,1),dw);
+  for(const[s,sg,off]of[['l',1,.2],['r',-1,-.3]])ikChain('upperarm_'+s,'lowerarm_'+s,'hand_'+s,'spine_02',Gw.clone().addScaledVector(dw,off),1,v3(sg*.7,-.7,-.1).normalize())}
+function plantedWeapon(){const p=HELD.p.clone().lerp(PLW.p,pb),d=HELD.d.clone().lerp(PLW.d,pb).normalize();arrow.position.copy(p);arrow.quaternion.setFromUnitVectors(v3(0,0,1),d)}
+function swish(){try{AC=AC||new AudioContext();const t=AC.currentTime,b=AC.createBuffer(1,AC.sampleRate*.22,AC.sampleRate),dd=b.getChannelData(0);for(let i=0;i<dd.length;i++)dd[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/dd.length);
+  const n=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();f.type='bandpass';f.Q.value=2;f.frequency.setValueAtTime(400*vr(),t);f.frequency.exponentialRampToValueAtTime(1800,t+.18);g.gain.value=.35;n.buffer=b;n.connect(f).connect(g).connect(AC.destination);n.start(t)}catch(e){}}
 // ---------- boucle
 function update(dt){
   if(!ready)return;
   if(freeze>0){freeze-=dt;B.head.position.x+=(Math.random()-.5)*.02;return}
   sq.v+=(-(sq.x-1)*320-sq.v*11)*dt;sq.x+=sq.v*dt;if(t<0)B.head.scale.setScalar(1);
-  const slamT=$('tGrab')+$('tLift')+$('tHold'),r=loco(dt,t>=0&&t>slamT&&t<slamT+$('tSlam')+.45+.25);
+  const slamT=$('tGrab')+$('tLift')+$('tHold'),lockA=atk&&atk.id===1&&atk.t>ATK[1].s,r=loco(dt,t>=0&&t>slamT&&t<slamT+$('tSlam')+.45+.25||lockA);
   if(pending){pending=false;t=0;impacted=false;big=r>.45;hopped=big;jumping=big;if(big){const T=$('tGrab')+$('tLift')+$('tHold')+$('tSlam');vy=GRAV*T/2;jy=0}}
   if(jumping||jy>0){vy-=GRAV*dt;jy=Math.max(0,jy+vy*dt);if(jy===0&&vy<0)jumping=false}model.position.y=jy;airW=lerp(airW,jumping?1:0,1-Math.exp(-14*dt));
   for(const n in own)own[n].identity();
   rLoco=r;locoOwn(r);for(const n in own)LO[n].copy(own[n]);
-  if(t>=0&&strikePose(dt))return;
-  applyPose();locoBob(r);feet(0,0);steps(r);
+  pb=lerp(pb,t>=0?1:0,1-Math.exp(-(t>=0?14:5)*dt));
+  if(t>=0&&strikePose(dt)){plantedWeapon();return}
+  if(atk&&attackPose(dt,r))return;
+  applyPose();locoBob(r);feet(0,0);steps(r);const C=carryGD(r);holdWeapon(C.G,C.d);
 }
 const clock=new THREE.Clock(),prev=new THREE.Vector3();let paused=false;const pz=document.getElementById('pz');
 const togglePause=()=>{paused=!paused;pz.textContent=paused?'▶':'❚❚';pz.classList.toggle('on',paused)};
