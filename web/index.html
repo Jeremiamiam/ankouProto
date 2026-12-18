@@ -12,13 +12,15 @@ html,body{margin:0;height:100%;background:#1b1d1f;color:#ddd;font:13px system-ui
 details{position:fixed;top:8px;right:8px;background:#000a;padding:8px 10px;border-radius:8px;max-width:220px}
 summary{cursor:pointer;font-weight:700}
 details label{display:flex;flex-direction:column;font-size:11px;margin-top:6px}
+#pz{position:fixed;left:50%;top:10px;transform:translateX(-50%);width:52px;height:44px;border:0;border-radius:10px;background:#000a;color:#fff;font:700 16px system-ui}
+#pz.on{background:#c33}
 #mode{position:fixed;left:24px;bottom:166px;font-size:12px;opacity:.8}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head><body>
 <div id="st">Chargement du modèle…</div>
 <div id="joy"><div id="knob"></div></div><div id="mode">à l'arrêt</div>
-<button id="go">FRAPPE</button>
+<button id="go">FRAPPE</button><button id="pz" aria-label="Pause">❚❚</button>
 <details><summary>Réglages</summary>
 <label>Marche → course (m/s) <input type="range" id="vRun" min="2.5" max="6" step=".1" value="4.2"></label>
 <label>Saisie <input type="range" id="tGrab" min=".08" max="1" step=".02" value=".2"></label>
@@ -131,7 +133,7 @@ function step(r,s){thud(lerp(.15,.45,r));trauma=Math.min(1,trauma+lerp(.0,.12,r)
 // ---------- coup de tête
 const ease={io:t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,in3:t=>t*t*t,out:t=>1-(1-t)*(1-t)};
 let big=false,hopped=false,jumping=false,vy=0,jy=0,airW=0;const GRAV=22;let t=-1,pending=false,freeze=0,impacted=false,trauma=0,fovK=0;const sq={x:1,v:0};const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function strike(){if(ready&&t<0)pending=true}
+function strike(){if(ready&&t<0&&!paused)pending=true}
 document.getElementById('go').addEventListener('pointerdown',e=>{e.preventDefault();strike()});
 const H_UP=v3(0,2.25,-.05),H_BACK=v3(0,2.35,-.4),H_GND=v3(0,.3,.45),NECK=new THREE.Vector3(),tmp=new THREE.Vector3();
 let rLoco=0;const SH=new THREE.Vector3();
@@ -210,8 +212,10 @@ function update(dt){
   if(t>=0&&strikePose(dt))return;
   applyPose();locoBob(r);feet(0,0);steps(r);
 }
-const clock=new THREE.Clock(),prev=new THREE.Vector3();
-R.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);update(dt);
+const clock=new THREE.Clock(),prev=new THREE.Vector3();let paused=false;const pz=document.getElementById('pz');
+const togglePause=()=>{paused=!paused;pz.textContent=paused?'▶':'❚❚';pz.classList.toggle('on',paused)};
+pz.addEventListener('pointerdown',e=>{e.preventDefault();togglePause()});addEventListener('keydown',e=>{if(e.code==='KeyP'||e.code==='Escape')togglePause()});
+R.setAnimationLoop(()=>{const dt0=Math.min(clock.getDelta(),.05);if(paused){ctl.update();R.render(S,cam);return}const dt=dt0;update(dt);
   if(model){const tg=v3(model.position.x,1,model.position.z),dl=tg.clone().sub(ctl.target);cam.position.add(dl);ctl.target.copy(tg);ctl.update();
     sun.position.set(model.position.x+3,6,model.position.z+4);sun.target.position.copy(model.position)}
   puffUpd(dt);
