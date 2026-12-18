@@ -225,8 +225,8 @@ function feet(plantW,heel){model.updateMatrixWorld(true);
 // ---------- combo à l'arme : fauche / coup vertical / estoc (startup, active, recovery)
 const SHR=new THREE.Vector3();let HK2=0;const lerpV=(a,b,k)=>a.clone().lerp(b,k),lerpN=(a,b,k)=>a.clone().lerp(b,k).normalize(),deg=Math.PI/180;
 let PAC=null,LASTP=null,atk=null,pb=0,PLW={p:new THREE.Vector3(),d:v3(0,-1,0)},HELD={p:new THREE.Vector3(),d:v3(0,1,0)};
-function carryGD(r){const sw=Math.sin(phase)*gw,d=v3(.12+.04*sw,lerp(-.5,-.42,r)+.05*Math.sin(2*phase)*gw,1).normalize(); // vers l'avant-bas, empennage en arrière-haut
-  const S=SHR.clone().add(v3(-.02,.2+bobY(r)*.6,-.02)),H=S.clone().addScaledVector(d,.5);return{G:H.clone().addScaledVector(d,-.72),d}}
+function carryGD(r){const sw=Math.sin(phase)*gw,d=v3(-.12-.04*sw,lerp(.5,.42,r)-.05*Math.sin(2*phase)*gw,-1).normalize(); // pointe vers l'arrière-haut, au-dessus de l'épaule
+  const S=SHR.clone().add(v3(-.02,.2+bobY(r)*.6,-.02)),H=S.clone().addScaledVector(d,-.5);return{G:H.clone().addScaledVector(d,.7),d}}
 const seg=(t,A)=>t<A.s?[0,t/A.s]:t<A.s+A.a?[1,(t-A.s)/A.a]:[2,Math.min(1,(t-A.s-A.a)/A.r)];
 // 3 fauches alternées puis une 4e en arc diagonal (au-dessus de l'épaule droite → bas devant à gauche, loin de la tête)
 function fauche(side,spd){return{n:'fauche',s:.15/spd,a:.1/spd,r:.32,f(i,u,C){const S=side;let ph,tw,cr;
@@ -244,7 +244,7 @@ function attackPose(dt,r){
   atk.t+=dt;let A=ATK[atk.id];
   if(atk.q&&atk.t>=A.s+A.a+.05){kick();atk={id:(atk.id+1)%ATK.length,t:0,q:false,hd:false,from:LASTP};A=ATK[atk.id];swish()}
   if(atk.t>=A.s+A.a+A.r){atk=null;kick();return false}
-  let C=carryGD(r);const [i,u]=seg(atk.t,A);if(atk.from){const k=ease.io(Math.min(1,atk.t/A.s));C={G:lerpV(atk.from.G,C.G,k),d:lerpN(atk.from.d,C.d,k)}}
+  let C=carryGD(r);const [i,u]=seg(atk.t,A);if(atk.from){const k=ease.io(Math.min(1,atk.t/A.s));C={G:lerpV(atk.from.G,C.G,k),d:slerpV(atk.from.d,C.d,k)}}
   const P=A.f(i,u,C),kA=(atk.from?1:Math.min(1,atk.t/.05))*(i===2?1-ease.io(u):1);
   if(A.ground&&(i===2&&!atk.hd)){atk.hd=true;hitStamp++;const tip=model.localToWorld(P.G.clone().addScaledVector(P.d.clone().normalize(),1.37));
     tip.y=0;burst(tip);freeze=.1;trauma=Math.min(1,trauma+.7);thump();hitArea(tip,1.2,3.5,5,false);sq.x=1}
@@ -253,7 +253,7 @@ function attackPose(dt,r){
   for(const[s,k]of[['l',1],['r',.75]])for(const[n,q]of[['thigh_',qx(-.55*P.cr)],['calf_',qx(1.0*P.cr)],['foot_',qx(-.45*P.cr)]])own[n+s].copy(LO[n+s]).slerp(q.slerp(LO[n+s],gw),kA);
   applyPose();const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert();
   B.pelvis.position.copy(RP.pelvis).add(v3(0,lerp(-.25*P.cr*kA,bobY(r),gw),0).applyQuaternion(rq));feet((1-gw)*kA,0);if(gw>.3)steps(r);
-  const fG=lerpV(C.G,P.G,kA),fd=lerpN(C.d,P.d,kA);LASTP={G:fG.clone(),d:fd.clone()};holdWeapon(fG,fd,kA);
+  const fG=lerpV(C.G,P.G,kA),fd=slerpV(C.d.clone().normalize(),P.d.clone().normalize(),kA);LASTP={G:fG.clone(),d:fd.clone()};holdWeapon(fG,fd,kA);
   const AC=arrowCap(),c=enC();let k=null;
   if((i===1||i===2&&u<.12)&&!atk.he&&EN.alive){for(let j=1;j<=5&&!k;j++){const f=j/5,a=PAC?PAC.a.clone().lerp(AC.a,f):AC.a,b=PAC?PAC.b.clone().lerp(AC.b,f):AC.b,q=segSeg(a,b,c,c);if(q.d<AC.r+.42)k=q}} // test balayé entre deux frames
   PAC=AC;if(k){atk.he=true;const fw=v3(Math.sin(yaw),0,Math.cos(yaw)),lw=v3(Math.cos(yaw),0,-Math.sin(yaw)),P2=A.f(1,.5,C);
@@ -279,7 +279,7 @@ function gripArms(Gw,dw){
   const Mi=model.quaternion.clone().invert(),dm=dw.clone().applyQuaternion(Mi),G0=model.worldToLocal(Gw.clone());
   for(const[s,sg]of[['l',1],['r',-1]]){
     const w=s==='l'?HK2:1;if(w<.02)continue;                       // main gauche libre en port baluchon
-    const off=s==='l'?.2:lerp(.72,-.32,HK2);                         // la main droite glisse de la pointe vers l'arrière pour frapper
+    const off=s==='l'?.2:lerp(-.7,-.32,HK2);                         // la main droite glisse de la pointe vers l'arrière pour frapper
     const C=G0.clone().addScaledVector(dm,off),sh=model.worldToLocal(B['upperarm_'+s].getWorldPosition(new THREE.Vector3()));
     let n=C.clone().sub(sh);n.sub(dm.clone().multiplyScalar(n.dot(dm))).normalize();   // paume tournée vers la hampe, côté bras
     let f=new THREE.Vector3().crossVectors(dm,n).normalize();        // doigts qui font le tour de la hampe
