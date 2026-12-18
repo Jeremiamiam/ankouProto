@@ -239,8 +239,13 @@ const SHR=new THREE.Vector3();let HK2=0;
 const POSE_PORT={"upperarm_l":[-57,-11,0],"lowerarm_l":[-36,-38,-51],"hand_l":[14,-52,34],"upperarm_r":[-83,-58,18],"lowerarm_r":[-18,8,113],"hand_r":[-44,45,-24]};
 const POSEQ={};for(const n in POSE_PORT){const e=POSE_PORT[n];POSEQ[n]=new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0]*Math.PI/180,e[1]*Math.PI/180,e[2]*Math.PI/180,'YXZ'))}
 const CARRY={G:v3(0,1.4,.3),d:v3(0,.5,-1).normalize()};
-function computeCarry(){model.updateMatrixWorld(true);const pm=s=>{const c=capW('hand_'+s);return model.worldToLocal(c.a.clone().lerp(c.b,.5))};
-  const pl=pm('l'),pr=pm('r');CARRY.d.copy(pr.clone().sub(pl).normalize());CARRY.G.copy(pr).addScaledVector(CARRY.d,.1)} // la flèche passe par les deux paumes, pointe au-delà de la main droiteconst deg=Math.PI/180;const lerpV=(a,b,k)=>a.clone().lerp(b,k),lerpN=(a,b,k)=>a.clone().lerp(b,k).normalize();
+function computeCarry(){model.updateMatrixWorld(true);const W2M=v=>model.worldToLocal(v.clone()),pm=s=>{const c=capW('hand_'+s);return W2M(c.a.clone().lerp(c.b,.5))};
+  const pl=pm('l'),pr=pm('r'),wr=W2M(B.hand_r.getWorldPosition(new THREE.Vector3()));
+  const sh=W2M(B.upperarm_r.getWorldPosition(new THREE.Vector3())).add(v3(-.05,.16+.035,-.03));      // dessus de l'épaule droite (+ rayon de la hampe)
+  CARRY.d.copy(sh.clone().sub(pl).normalize());CARRY.G.copy(pl).addScaledVector(CARRY.d,.6);          // la hampe part de la paume gauche et repose sur l'épaule
+  const proj=pl.clone().addScaledVector(CARRY.d,pr.clone().sub(pl).dot(CARRY.d));                     // main droite ramenée sur la hampe
+  CARRY.wr=wr.add(proj.sub(pr));CARRY.qr=D.hand_r.clone().multiply(RW.hand_r)}
+function carryHands(){if(HK2>.3||t>=0)return;armIK('r',-1,model.localToWorld(CARRY.wr.clone()),1,CARRY.qr)}
 let PAC=null,LASTP=null,atk=null,pb=0,PLW={p:new THREE.Vector3(),d:v3(0,-1,0)},HELD={p:new THREE.Vector3(),d:v3(0,1,0)};
 function carryGD(r){return{G:CARRY.G.clone(),d:CARRY.d.clone()}}
 const seg=(t,A)=>t<A.s?[0,t/A.s]:t<A.s+A.a?[1,(t-A.s)/A.a]:[2,Math.min(1,(t-A.s-A.a)/A.r)];
@@ -448,7 +453,7 @@ function update(dt){
   rLoco=r;locoOwn(r);for(const n in own)LO[n].copy(own[n]);
   pb=lerp(pb,t>=0?1:0,1-Math.exp(-(t>=0?14:5)*dt));
   if(t>=0&&strikePose(dt)){plantedWeapon();smoothArms(dt);return}
-  if(!(atk&&attackPose(dt,r))){applyPose();locoBob(r);feet(0,0);steps(r);computeCarry();holdWeapon(CARRY.G,CARRY.d)}
+  if(!(atk&&attackPose(dt,r))){applyPose();locoBob(r);feet(0,0);steps(r);computeCarry();holdWeapon(CARRY.G,CARRY.d);carryHands()}
   smoothArms(dt);}
 let blendT=0;const kick=()=>{blendT=.16};
 function smoothArms(dt){blendT=Math.max(0,blendT-dt);const k=1-Math.exp(-lerp(22,90,1-blendT/.16)*dt); // rattrapage qui accélère, jamais de cassure
