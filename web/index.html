@@ -84,7 +84,7 @@ fetch('ankou_rig.txt').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);retur
         for(let i=0;i<SI.count;i++){const n=bn[SI.getX(i)].name,k=Object.keys(PAL).find(k=>n.startsWith(k))||'root',col=new THREE.Color(PAL[k]);if(n.endsWith('_r')&&!n.startsWith('hand'))col.multiplyScalar(.75);c.set([col.r,col.g,col.b],i*3)}
         g.setAttribute('color',new THREE.BufferAttribute(c,3));o.material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8})});
       arrow.traverse(o=>{if(o.isMesh)o.material=new THREE.MeshStandardMaterial({color:0x2a6bff,roughness:.6,side:THREE.DoubleSide})});EN.g.visible=false;EN.alive=false;EN.respawn=1e9}
-    buildCaps();st.remove();ready=true;if(QA)window.QA.ready=true;
+    buildCaps();calibrateCycles();st.remove();ready=true;if(QA)window.QA.ready=true;
   },e=>{st.textContent='Erreur modèle : '+e.message})}).catch(e=>{st.textContent='Erreur chargement : '+e.message});
 // pose : deltas dans l'espace du perso, composés le long de la chaîne
 function applyPose(){for(const b of order){const p=b.parent,pb=p.isBone,dp=pb?D[p.name]:new THREE.Quaternion();D[b.name]=dp.clone().multiply(own[b.name]);
@@ -138,39 +138,54 @@ function loco(dt,lock){
     let d=ty-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));const dy=d*(1-Math.exp(-8*dt));yaw+=dy;yawRate=lerp(yawRate,dy/Math.max(dt,1e-3),1-Math.exp(-8*dt))}else yawRate=lerp(yawRate,0,1-Math.exp(-8*dt));
   if(I.m<=.12&&!lock){MV.set(Math.sin(yaw),0,Math.cos(yaw))}model.rotation.y=yaw;model.position.addScaledVector(MV,speed*dt);
   gw=lerp(gw,speed>.05?1:0,1-Math.exp(-8*dt));
-  const r=THREE.MathUtils.smoothstep(speed,WALK,$('vRun')),stride=lerp(.42,.95,r);
+  const r=THREE.MathUtils.smoothstep(speed,WALK,$('vRun')),stride=lerp(CYC.walk.stride,CYC.run.stride,r)/2;
   phase+=speed/(2*stride)*Math.PI*2*dt;
   modeEl.textContent=speed<.05?"à l'arrêt":r<.5?'marche '+speed.toFixed(1)+' m/s':'course '+speed.toFixed(1)+' m/s';
   return r;
 }
+// clés : 0 contact G · 1 descente · 2 passage · 3 montée · 4 contact D · 5 descente · 6 passage · 7 montée   (radians ; cuisse − = avant, genou + = plié, pied + = pointe en bas)
+const CYC={
+ walk:{th:[-.45,-.3,0,.28,.45,.32,-.08,-.42],kn:[.04,.22,.05,.08,.18,.75,.95,.3],ft:[-.28,0,0,.25,.5,.45,.15,-.15],py:[0,-.045,.03,.012,0,-.045,.03,.012],lean:.06,tw:.09,roll:.07,stance:.56,stride:.62},
+ run:{th:[-.6,-.25,.45,.55,.15,-.55,-1.0,-.85],kn:[.35,.8,.2,1.25,1.95,1.85,1.2,.55],ft:[0,.2,.6,.55,.4,.2,0,-.1],py:[-.02,-.085,.02,.07,-.02,-.085,.02,.07],lean:.3,tw:.14,roll:.02,stance:.3,stride:1.05}};
+const cyc=(a,u)=>{const n=a.length,x=((u%1)+1)%1*n,i=Math.floor(x),f=x-i,p0=a[(i-1+n)%n],p1=a[i],p2=a[(i+1)%n],p3=a[(i+2)%n];return .5*(2*p1+(-p0+p2)*f+(2*p0-5*p1+4*p2-p3)*f*f+(-p0+3*p1-3*p2+p3)*f*f*f)};
+const cycB=(k,u,r)=>lerp(cyc(CYC.walk[k],u),cyc(CYC.run[k],u),r);
+const U=()=>phase/(2*Math.PI);
+// hauteur de bassin dictée par le pied d'appui (calculée une fois sur chaque clé) + vraie suspension en course
+function calibrateCycles(){const sv={phase,gw,t,atk};t=-1;atk=null;gw=1;
+  for(const[m,r]of[['walk',0],['run',1]]){const P=CYC[m].py.slice();CYC[m].py=CYC[m].py.map(()=>0);
+    for(let k=0;k<8;k++){phase=k/8*2*Math.PI;for(const n in own)own[n].identity();locoOwn(r);applyPose();B.pelvis.position.copy(RP.pelvis);model.updateMatrixWorld(true);
+      let lo=1e9;for(const s of['l','r']){const c=capW('foot_'+s);lo=Math.min(lo,Math.min(c.a.y,c.b.y)-c.r)}
+      P[k]=(FB0.l-lo)+(m==='run'&&(k===3||k===7)?.07:0)+(m==='run'&&(k===2||k===6)?.02:0)}
+    CYC[m].py=P}
+  Object.assign(window,{});phase=sv.phase;gw=sv.gw;t=sv.t;atk=sv.atk;for(const n in own)own[n].identity()}
+const stanceOf=(s,r)=>{const u=((U()+(s==='r'?.5:0))%1+1)%1;return u<lerp(CYC.walk.stance,CYC.run.stance,r)};
 function locoOwn(r){
   const g=gw,breathe=Math.sin(performance.now()/700)*.015*(1-g),P=phase;
   // buste : penché selon la vitesse + l'accélération, s'incline dans les virages
-  const lean=(lerp(.05,.32,r)*g+THREE.MathUtils.clamp(acc*.05,-.15,.2))+breathe;
+  const lean=(lerp(CYC.walk.lean,CYC.run.lean,r)*g+THREE.MathUtils.clamp(acc*.05,-.15,.2))+breathe;
   set('spine_01',qx(lean*.6));
   set('spine_02',qy(-lerp(.14,.2,r)*Math.sin(P)*g).multiply(qx(lean*.4+lerp(.02,.06,r)*g*Math.sin(2*P-.6))));
   set('head',qx(-lean*.5)); // le regard reste à l'horizon
-  set('pelvis',qy(.1*Math.sin(P)*g).multiply(qz(.085*Math.cos(P)*g*(1-r)-THREE.MathUtils.clamp(yawRate*.06*speed/4,-.2,.2))));
+  set('pelvis',qy(lerp(CYC.walk.tw,CYC.run.tw,r)*Math.sin(P)*g).multiply(qz(lerp(CYC.walk.roll,CYC.run.roll,r)*Math.cos(P)*g-THREE.MathUtils.clamp(yawRate*.06*speed/4,-.2,.2))));
   for(const[s,off,sg]of[['l',0,-1],['r',Math.PI,1]]){const p=P+off,sw=Math.max(0,Math.cos(p)),st=Math.max(0,-Math.cos(p));
-    const th=-lerp(.36,.85,r)*Math.sin(p)*g;
-    const kn=(lerp(.55,1.5,r)*Math.pow(sw,lerp(1.6,2,r))+lerp(.05,.38,r)*st*Math.max(0,Math.sin(p)+.3)+lerp(.03,.06,r))*g; // marche : jambe d'appui tendue ; course : compression
-    set('thigh_'+s,qx(th));set('calf_'+s,qx(kn));set('foot_'+s,qx(-(th+kn)*.75+lerp(.15,.35,r)*st*Math.max(0,-Math.sin(p))*g+lerp(.3,0,r)*Math.max(0,Math.sin(p))*sw*g)); // marche : pointe relevée à l'attaque talon // poussée orteils
+    const u=U()+(s==='r'?.5:0),th=cycB('th',u,r)*g,kn=cycB('kn',u,r)*g,ft=cycB('ft',u,r)*g;
+    set('thigh_'+s,qx(th));set('calf_'+s,qx(kn));set('foot_'+s,qx(ft));
     const arm=lerp(.3,.7,r)*Math.sin(p-.25)*g; // bras en léger retard (overlap)
     if(t<0){for(const n of['upperarm_','lowerarm_','hand_'])set(n+s,POSEQ[n+s]);continue}
     set('upperarm_'+s,qx(arm+.08*(1-g)).multiply(qz(sg*(lerp(.2,.42,r)*g+.3*(1-g)))));set('lowerarm_'+s,qx(-(lerp(.18,1.45,r)+.3*r*Math.sin(p-.9))*g-.35*(1-g)))}
 }
-const bobY=r=>{const g=gw,dl=lerp(.15,.4,r);return g*lerp(.045,.1,r)*(.5-.5*Math.cos(2*(phase-dl)))-g*lerp(.02,.06,r)};
+const bobY=r=>gw*cycB('py',U(),r);
 function locoBob(r){const bob=bobY(r);
   const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert();B.pelvis.position.copy(RP.pelvis).add(v3(0,bob,0).applyQuaternion(rq));
 }
 // pas : son + poussière quand le pied pose
 const FL={l:{lock:false,w:0,p:new THREE.Vector3(),c:1},r:{lock:false,w:0,p:new THREE.Vector3(),c:1}};
 function footLock(dt){model.updateMatrixWorld(true);
-  for(const[s,off]of[['l',0],['r',Math.PI]]){const f=FL[s],c=Math.cos(phase+off);
+  for(const s of['l','r']){const f=FL[s],c=stanceOf(s,rLoco)?-1:1;
     if(gw>.25&&airW<.3){if(f.c>0&&c<=0){f.lock=true;f.p.copy(B['foot_'+s].getWorldPosition(new THREE.Vector3()));f.p.y=Math.max(f.p.y,ANK)}if(c>.05)f.lock=false}else f.lock=false;
     f.c=c;f.w=lerp(f.w,f.lock?1:0,1-Math.exp(-(f.lock?40:18)*dt));
     if(f.w>.01)ikChain('thigh_'+s,'calf_'+s,'foot_'+s,'pelvis',f.p.clone(),f.w,v3(0,0,1),RW['foot_'+s].clone())}}
-function steps(r){if(gw<.3)return;for(const[s,off]of[['l',0],['r',Math.PI]]){const c=Math.cos(phase+off);if(lastC[s]>0&&c<=0){step(r,s)}lastC[s]=c}}
+function steps(r){if(gw<.3)return;for(const s of['l','r']){const c=stanceOf(s,r)?-1:1;if(lastC[s]>0&&c<=0){step(r,s)}lastC[s]=c}}
 function step(r,s){thud(lerp(.15,.45,r));trauma=Math.min(1,trauma+lerp(.0,.12,r));const f=B['foot_'+s].getWorldPosition(new THREE.Vector3());puff(f,lerp(4,14,r)|0)}
 // ---------- coup de tête
 const ease={io:t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,in3:t=>t*t*t,out:t=>1-(1-t)*(1-t)};
@@ -514,6 +529,10 @@ const clock=new THREE.Clock(),prev=new THREE.Vector3();let paused=false;const pz
 const togglePause=()=>{paused=!paused;pz.textContent=paused?'▶':'❚❚';pz.classList.toggle('on',paused)};
 pz.addEventListener('pointerdown',e=>{e.preventDefault();togglePause()});addEventListener('keydown',e=>{if(e.code==='KeyP'||e.code==='Escape')togglePause()});
 if(QA)window.QA={ready:false,run:()=>qaRun()};
+const ORTHO=new THREE.OrthographicCamera(-1.5,1.5,1.45,-.25,.1,50);
+window.SHEET=(mode,k)=>{const r=mode==='run'?1:0;EN.alive=false;EN.g.visible=false;t=-1;atk=null;pb=0;gw=1;rLoco=r;speed=r?$('vRun'):WALK;phase=k/8*2*Math.PI;model.position.set(0,0,0);yaw=0;model.rotation.y=0;
+  for(const n in own)own[n].identity();locoOwn(r);applyPose();locoBob(r);model.updateMatrixWorld(true);computeCarry();if(!PI0)portInit();CP=PI0?portPose():null;if(CP){CARRY.G.copy(CP.G);CARRY.d.copy(CP.d)}holdWeapon(CARRY.G,CARRY.d,0,PI0?PORT.roll:0);carryHands();
+  const A=R.domElement;ORTHO.position.set(6,1,0);ORTHO.lookAt(0,1,0);const asp=A.width/A.height;ORTHO.top=1.25;ORTHO.bottom=-1.15;ORTHO.left=-1.2*asp;ORTHO.right=1.2*asp;ORTHO.updateProjectionMatrix();R.render(S,ORTHO);return true};
 if(!QA)R.setAnimationLoop(()=>{const dt0=Math.min(clock.getDelta(),.05);if(paused){camUpd(0);R.render(S,cam);return}const dt=dt0;update(dt);
   if(model){camUpd(dt0);
     sun.position.set(model.position.x+3,6,model.position.z+4);sun.target.position.copy(model.position)}
