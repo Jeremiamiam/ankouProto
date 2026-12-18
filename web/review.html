@@ -38,7 +38,7 @@ details{display:none}
 </head><body>
 <div id="st">Chargement du modèle…</div>
 <div id="joy"><div id="knob"></div></div><div id="mode">à l'arrêt</div>
-<button id="atk">ARME</button><button id="go">TÊTE</button><header><b>ANKOU<small>02 / LE GUET</small></b><button id="ab" >Vue ¾</button><button id="slow">×1</button><button id="pz" aria-label="Pause">❚❚</button></header><nav><button id="free" class="active">Libre</button><button id="walk">Marche</button><button id="run">Course</button><button id="combo">Combo</button><button id="slam">Crâne</button></nav>
+<button id="atk">ARME</button><button id="go">SOL</button><header><b>ANKOU<small>03 / LA CHARGE</small></b><button id="ab" >Vue ¾</button><button id="slow">×1</button><button id="pz" aria-label="Pause">❚❚</button></header><nav><button id="free" class="active">Libre</button><button id="walk">Marche</button><button id="run">Course</button><button id="combo">Combo</button><button id="slam">Frappe</button></nav>
 <script>addEventListener('error',e=>{document.getElementById('st').textContent='Erreur : '+e.message})</script>
 <script type="module">
 import * as THREE from 'three';
@@ -58,7 +58,7 @@ el('pz').onclick=pause
 el('ab').onclick=()=>{
  view=(view+1)%3
  el('ab').textContent=['Vue ¾','Profil','Face'][view]
- cam.position.copy(ctl.target).add([v3(3.25,1.16,5.85),v3(7.7,.35,0),v3(0,.7,6.1)][view].applyAxisAngle(v3(0,1,0),yaw))
+ cam.position.copy(ctl.target).add([v3(-3.25,1.16,6.45),v3(-7.7,.35,0),v3(0,.7,6.1)][view].applyAxisAngle(v3(0,1,0),yaw))
  ctl.update()
 }
 for(const btn of document.querySelectorAll('nav button'))btn.onclick=()=>{choose(btn.id);if(paused)pause()}
@@ -66,7 +66,7 @@ el('slow').onclick=()=>{rate=rate===1?.4:rate===.4?.2:1;el('slow').textContent='
 for(const id of ['joy','atk','go'])el(id).addEventListener('pointerdown',()=>choose('free'),true)
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.65));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
 const S=new THREE.Scene();S.background=new THREE.Color(0x1b1d1f);S.fog=new THREE.Fog(0x1b1d1f,10,30);
-const cam=new THREE.PerspectiveCamera(45,1,.05,100);cam.position.set(3.2,2.38,5.25);
+const cam=new THREE.PerspectiveCamera(45,1,.05,100);cam.position.set(-3.25,2.38,6.45);
 const ctl=new OrbitControls(cam,R.domElement);ctl.target.set(0,1.22,0);ctl.enablePan=false;ctl.maxPolarAngle=1.45;ctl.update();
 S.add(new THREE.HemisphereLight(0xbfd0ff,0x30281e,1.2));
 const sun=new THREE.DirectionalLight(0xffeedd,2.2);sun.position.set(3,6,4);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-4,right:4,top:4,bottom:-4});S.add(sun,sun.target);
@@ -145,42 +145,47 @@ function ikChain(a,b,c,par,TW,w,pole,endQ){
   h.quaternion.slerp(qL.clone().invert().multiply(endQ||qL.clone().multiply(RW[b].clone().invert()).multiply(RW[c])),w);
 }
 const HB={};
-function basisQ(dir,nrm){const d=dir.clone().normalize(),n=nrm.clone().sub(d.clone().multiplyScalar(nrm.dot(d))).normalize(),b=new THREE.Vector3().crossVectors(d,n);
+function basisQ(dir,nrm){const d=dir.clone().normalize(),n=nrm.clone().sub(d.clone().multiplyScalar(nrm.dot(d))).normalize(),b=new THREE.Vector3().crossVectors(n,d);
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(n,d,b))}
-// Le Guet • all action channels are in model space.
-// seconds, sink, pitch, twist, lateral load, grip XYZ, spear yaw/elevation, left reach, drive
+// Loads are carried on the right shoulder. Final channel before travel = shoulder contact.
 const cuts=[
- {name:'Entaille',hit:.24,chain:.34,keys:[
- [.12,.14,.12,-.64,-.083,-.52,1.26,.14,-1.34,.32,.28,0],
- [.18,.17,.18,-.56,-.075,-.56,1.18,.27,-1.22,.19,.32,0],
- [.24,.12,.32,.26,.04,-.16,1.06,.64,.04,-.17,-.27,.14],
- [.33,.11,.24,.86,.06,.36,1.02,.52,1.48,-.31,-.34,.21],
- [.44,.08,.19,.69,.054,.23,.98,.46,1.27,-.32,-.24,.21],
- [.71]]},
- {name:'Revers montant',hit:.225,chain:.34,keys:[
- [.105,.24,.37,.74,.07,.29,.74,.49,1.14,-.47,-.28,0],
- [.16,.26,.4,.55,.06,.17,.71,.56,.81,-.44,-.21,0],
- [.225,.14,.19,-.12,-.03,-.21,1.09,.61,-.08,.12,.22,.11],
- [.325,.045,-.16,-.71,-.06,-.53,1.61,.26,-.96,.98,.37,.18],
- [.42,.067,-.12,-.68,-.06,-.55,1.52,.23,-1.07,.88,.36,.18],
- [.68]]},
- {name:'Percée',hit:.31,chain:.52,keys:[
- [.14,.18,.04,-.55,-.075,-.45,1.08,-.12,.15,.06,.42,0],
- [.23,.21,.08,-.6,-.08,-.43,1.04,-.12,.21,.02,.47,0],
- [.31,.185,.49,.59,.075,-.19,1.05,.72,.24,-.05,-.36,.51],
- [.39,.2,.53,.74,.079,-.16,1.03,.76,.25,-.06,-.44,.58],
- [.53,.16,.34,.36,.04,-.27,1.04,.47,.23,.02,-.21,.58],
- [.84]]},
- {name:'Ricochet',hit:.73,keys:[
- [.18,.18,.22,-.13,-.04,-.71,1.24,.06,-1,.91,.26,0],
- [.32,.08,-.14,-.21,-.055,-.81,1.32,-.08,-1,1.49,.28,0],
- [.465,.055,-.32,-.16,-.05,-.81,1.32,-.08,-1,1.49,.3,0],
- [.58,.25,.64,.08,.03,-.81,1.32,-.08,-1,1.49,.42,.18],
- [.73,.29,.81,.12,.04,-.81,1.32,-.08,-1,1.49,.48,.21],
- [.89,.24,.51,.08,.03,-.81,1.32,-.08,-1,1.49,.4,.21],
- [1.12,.09,-.08,0,0,-.81,1.32,-.08,-1,1.49,.29,.21],
- [1.24,.21,.19,0,0,-.81,1.32,-.08,-1,1.49,.26,.21],
- [1.56]]}
+ {name:'Taille lourde',hit:.41,chain:.63,keys:[
+ [.18,.21,.31,-.57,-.085,-.28,1.14,.28,-2.43,.68,.26,0],
+ [.29,.21,.21,-.37,-.07,-.32,1.31,.41,-1.89,.78,0,0],
+ [.36,.158,.29,.12,.02,-.26,1.24,.57,-.97,.45,0,.09],
+ [.41,.184,.48,.56,.07,-.05,1.03,.69,-.04,-.09,0,.24],
+ [.53,.236,.53,.78,.08,.28,.84,.59,.97,-.39,0,.32],
+ [.67,.218,.44,.69,.07,.27,.87,.56,1.02,-.42,0,.32],
+ [.9,.186,.33,.15,.02,-.06,1.09,.55,-.22,.19,0,.32],
+ [1.15,.137,.22,-.18,-.045,-.24,1.27,.45,-1.8,.78,0,.32],
+ [1.42]]},
+ {name:'Revers',hit:.39,chain:.64,keys:[
+ [.19,.276,.48,.63,.1,.24,.77,.56,.99,-.48,0,0],
+ [.29,.255,.37,.31,.05,.16,.78,.62,.75,-.46,0,.025],
+ [.39,.16,.24,-.34,-.03,-.08,1.14,.66,-.13,.14,0,.18],
+ [.56,.102,-.045,-.68,-.075,-.31,1.44,.43,-1.54,.78,0,.25],
+ [.7,.12,.015,-.57,-.06,-.34,1.4,.39,-1.8,.78,0,.25],
+ [1.14]]},
+ {name:'Percée',hit:.445,chain:.81,keys:[
+ [.23,.218,.29,-.55,-.063,-.37,1.13,.32,-1.04,.52,0,0],
+ [.33,.24,.22,-.51,-.08,-.41,1.02,.29,.03,.04,0,0],
+ [.445,.2,.61,.41,.068,-.29,1.04,.74,.1,-.05,0,.44],
+ [.56,.225,.66,.48,.074,-.27,1,.76,.14,-.07,0,.51],
+ [.79,.24,.49,.21,.041,-.34,.94,.55,.09,-.09,0,.51],
+ [1.07,.21,.36,-.32,-.06,-.36,1.08,.41,-1.18,.27,0,.51],
+ [1.29,.138,.17,-.22,-.05,-.27,1.3,.44,-2.12,.86,0,.51],
+ [1.57]]},
+ {name:'Écrasement',hit:.84,keys:[
+ [.23,.254,.41,-.39,-.07,-.32,1.07,.4,-2.36,.71,.38,0],
+ [.49,.094,-.095,-.36,-.07,-.38,1.59,.34,-2.25,1.12,0,0],
+ [.65,.076,-.18,-.23,-.04,-.34,1.71,.31,-1.63,1.34,0,0],
+ [.73,.146,.15,.03,0,-.29,1.52,.55,-.36,1.15,0,.04],
+ [.84,.317,.86,.27,.059,-.26,.73,.79,.07,-.41,0,.31],
+ [.95,.336,.91,.28,.059,-.26,.73,.79,.07,-.41,0,.31],
+ [1.21,.294,.76,.23,.053,-.26,.73,.79,.07,-.41,0,.31],
+ [1.48,.24,.54,-.06,-.01,-.21,.86,.57,-.52,-.35,0,.31],
+ [1.79,.155,.14,-.36,-.045,-.34,1.34,.42,-1.88,.89,0,.31],
+ [2.12]]}
 ]
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>clamp(x)**2*(3-2*clamp(x)),ramp=(x,a,b)=>smooth((x-a)/(b-a))
 let focus=0,elapsed=0,cycle=0,speed=0,yaw=0,turn=0,active=null,queue=null,gap=0,stop=0,last=null
@@ -213,19 +218,19 @@ const world=p=>model.localToWorld(p.clone()),anchors={}
 function tick(dt){
  if(stop>0){stop-=dt;return}
  elapsed+=dt;gap-=dt
- focus=lerp(focus,active||auto==='slam'||auto==='combo'?.46:0,1-Math.exp(-7*dt))
+ focus=lerp(focus,active||auto==='slam'||auto==='combo'?.60:0,1-Math.exp(-7*dt))
  if(!active&&gap<=0&&['slam','combo'].includes(auto))begin(auto==='slam'?3:0)
  if(active){
   const a=active,c=cuts[a.id];a.t+=dt
   if(a.t>=c.hit&&!a.hit){
-   a.t=c.hit;a.hit=true;stop=[.042,.048,.079,.095][a.id]
-   if(a.id===3){thump();burst(world(v3(0,0,1.72)))}else thud(a.id===2?.55:.31)
+   a.t=c.hit;a.hit=true;stop=[.066,.077,.098,.135][a.id]
+   if(a.id===3){thump();a.land=true}else thud(a.id===2?.55:.31)
   }
   if(a.t>=c.chain&&(queue!==null||(auto==='combo'&&a.id<2)))begin(queue??a.id+1)
   else if(a.t>=c.keys.at(-1)[0]){active=null;gap=.58}
  }
- const I=input(),target=active?0:auto==='run'?3.88:auto==='walk'?1.16:I.m<.13?0:I.m<.71?1.16*I.m/.71:lerp(1.16,3.88,(I.m-.71)/.29)
- speed+=(target-speed)*(1-Math.exp(-dt*(active?23:target>speed?8:13)))
+ const I=input(),target=active?0:auto==='run'?3.18:auto==='walk'?1.04:I.m<.13?0:I.m<.71?1.04*I.m/.71:lerp(1.04,3.18,(I.m-.71)/.29)
+ speed+=(target-speed)*(1-Math.exp(-dt*(active?23:target>speed?5:9)))
  if(speed<.008)speed=0
  let diff=0
  if(I.m>.13&&!active&&auto==='free'){
@@ -235,26 +240,25 @@ function tick(dt){
  }
  turn=lerp(turn,diff,1-Math.exp(-dt*9))
  model.rotation.y=yaw
- const run=ramp(speed,1.17,3.8),move=ramp(speed,0,.7),period=lerp(1.06,.53,run)
+ const run=ramp(speed,1.06,3.12),move=ramp(speed,0,.7),period=lerp(1.16,.65,run)
  cycle+=dt/period*Math.min(1,speed/.64)
  const p=cycle%1,phi=p*2*Math.PI,beat=2*p%1
  const scan=elapsed%5.6,look=.54*(ramp(scan,1.4,1.62)-ramp(scan,2.38,2.95))-.23*(ramp(scan,3.8,4.2)-ramp(scan,4.4,4.62))
  const sway=Math.cos(phi-1.42),lift=Math.sin(beat*Math.PI),still=1-move
  const base=[
- .078+.011*Math.sin(elapsed*2.3)*still+move*(.061*Math.cos(beat*6.283-1.1)+.035*run-.119*run*lift**3),
- .078+move*(.065+.36*run+.039*Math.cos(phi*2))-.041*still*Math.cos(elapsed*1.6),
- -.18*still+.25*move*Math.cos(phi-.42)+look*.18,
- -.046*still+.064*move*sway,
- -.47-.05*run,1.04+.04*Math.cos(phi*2-.5)*move+.024*Math.sin(elapsed*1.9),
- .09+.29*move*Math.cos(phi-.39),-.17+.09*move*sway,
- .74-.8*move+.16*move*Math.cos(phi-.55),.18-.48*move*Math.cos(phi-.34),0]
+ .122+.008*Math.sin(elapsed*1.9)*still+move*(.036*Math.cos(beat*6.283-1.08)+.045*run-.085*run*lift**3),
+ .205+move*(.065+.18*run+.024*Math.cos(phi*2))-.018*still*Math.cos(elapsed*1.6),
+ -.18+.11*move*Math.cos(phi-.42)+look*.07,
+ -.04+.051*move*sway,
+ -.22,1.18,.44,-2.54+.046*move*Math.sin(phi-.71),
+ .67+.024*still*Math.cos(elapsed*1.9)+move*(.048*Math.cos(2*phi-1.92)-.055*run),1,0]
  const pose=active?sample(active,base):base
  last=pose
- const [sink,lean,tw,shift,x,y,z,az,elev,reach,drive]=pose
+ const [sink,lean,tw,shift,x,y,z,az,elev,carry,drive]=pose
  let travel=speed*dt
  if(active){travel+=drive-active.drive;active.drive=drive}
  model.position.x+=Math.sin(yaw)*travel;model.position.z+=Math.cos(yaw)*travel
- const skull=active?.id===3,t=active?.t||0
+ const t=active?.t||0
  const effort=active?ramp(t,0,.1)*(1-ramp(t,cuts[active.id].keys.at(-2)[0],cuts[active.id].keys.at(-1)[0])):0
  for(const q of Object.values(own))q.identity()
  set('pelvis',qy(tw*.29-.14*move*Math.cos(phi)).multiply(qz(-shift*.83)))
@@ -280,41 +284,40 @@ function tick(dt){
   }else anchors[side]=null
   ikChain('thigh_'+side,'calf_'+side,'foot_'+side,'pelvis',goal,1,v3(sign*.16,0,1),qy(sign*.12).multiply(qx(move*arc*(.54+.35*run)*Math.cos(Math.PI*u))).multiply(RW['foot_'+side]))
  }
- const dir=v3(Math.sin(az)*Math.cos(elev),Math.sin(elev),Math.cos(az)*Math.cos(elev)),grip=v3(x,y,z)
- arrow.position.copy(world(grip))
+ // Shoulder moves in rig space, grip points remain fixed in shaft space.
+ const shoulder=s=>model.worldToLocal(B['upperarm_'+s].getWorldPosition(new THREE.Vector3()))
+ const right=shoulder('r'),left=shoulder('l')
+ const dir=v3(Math.sin(az)*Math.cos(elev),Math.sin(elev),Math.cos(az)*Math.cos(elev))
+ const contact=right.clone().add(v3(-.051,.119,.022))
+ const grip=v3(x,y,z).lerp(contact.addScaledVector(dir,-.48),carry)
+ // Solve the common translation of both wrist targets inside their reach spheres.
+ const hands=[]
+ for(const [s,k,offset,origin] of [['r',-1,.157,right],['l',1,-.157,left]]){
+  const tangent=v3(-Math.sin(az)*Math.sin(elev),Math.cos(elev),-Math.cos(az)*Math.sin(elev))
+  const cross=v3(Math.cos(az),0,-Math.sin(az))
+  const roll=k<0?-.22:-1.08
+  const axis=tangent.multiplyScalar(Math.cos(roll)).addScaledVector(cross,Math.sin(roll))
+  const palm=dir.clone().cross(axis).normalize().multiplyScalar(k)
+  const end=basisQ(axis,palm).multiply(HB[s]).multiply(RW['hand_'+s])
+  const delta=dir.clone().multiplyScalar(offset).addScaledVector(axis,-.112).addScaledVector(palm,-.033)
+  const arm=IK['upperarm_'+s]
+  hands.push({s,k,end,delta,origin,radius:arm.L1+arm.L2-.009})
+ }
+ const slide=.46*(1-carry)
+ for(let pass=0;pass<8;pass++){
+  for(const h of hands){
+   const q=grip.clone().add(h.delta).sub(h.origin),n=q.length()
+   if(n>h.radius)grip.addScaledVector(q,h.radius/n-1)
+  }
+  grip.y=Math.max(grip.y,-(1.39+slide)*dir.y+.008,(1.32-slide)*dir.y+.012)
+ }
+ arrow.position.copy(world(grip.clone().addScaledVector(dir,slide)))
  arrow.quaternion.setFromUnitVectors(v3(0,0,1),dir.clone().applyQuaternion(model.quaternion))
- const neck=model.worldToLocal(B.head.getWorldPosition(new THREE.Vector3()))
- let center=neck.clone().add(v3(0,.204,0).applyQuaternion(aim))
- const grasp=skull?ramp(t,.095,.275)*(1-ramp(t,1.24,1.44)):0
- if(skull){
-  const home=center.clone(),wind=v3(0,2.13,.14),release=v3(0,1.41,.84),floor=v3(0,.26,1.72),catchAt=v3(0,1.9,.46)
-  if(t<.465)center.lerp(wind,ramp(t,.27,.465))
-  else if(t<.58){const u=(t-.465)/.115;center.copy(wind).lerp(release,u*u);center.z+=.14*Math.sin(Math.PI*u)}
-  else if(t<.73){const u=(t-.58)/.15;center.copy(release).lerp(floor,u);center.y+=.08*u*(1-u)}
-  else if(t<1.12){const u=(t-.73)/.39;center.copy(floor).lerp(catchAt,u);center.y+=2.38*u*(1-u)}
-  else center.copy(catchAt).lerp(home,ramp(t,1.12,1.27))
-  const spin=qx(2*Math.PI*clamp((t-.58)/.54)).multiply(aim)
-  B.head.position.copy(B.head.parent.worldToLocal(world(center.clone().sub(v3(0,.204,0).applyQuaternion(spin)))))
-  B.head.quaternion.copy(D.spine_02.clone().multiply(RW.spine_02).invert().multiply(spin).multiply(RW.head))
+ for(const h of hands){
+  ikChain('upperarm_'+h.s,'lowerarm_'+h.s,'hand_'+h.s,'spine_02',world(grip.clone().add(h.delta)),1,v3(h.k*.79,-.86,-.38).normalize(),h.end)
  }
- for(const [s,k] of [['l',1],['r',-1]]){
-  const hand=k<0?grip.clone():v3(.465+.12*effort,.83+Math.abs(reach)*.57+.12*run,.17+(reach-.17)*(.69+.31*effort))
-  const palm=center.clone();palm.x=k*.244;palm.y-=.088;palm.z-=.055
-  if(skull&&t>.58&&t<1.12)palm.lerp(v3(k*.34,1.04,.57),ramp(t,.58,.7)*(1-ramp(t,.86,1.12)))
-  hand.lerp(palm,grasp)
-  const axis=k<0?v3(0,-1,0).addScaledVector(dir,dir.y).normalize():v3(0,-.82,.38).normalize()
-  axis.lerp(v3(0,.94,.33),grasp).normalize()
-  const end=basisQ(axis,v3(-k,0,0)).multiply(HB[s]).multiply(RW['hand_'+s])
-  ikChain('upperarm_'+s,'lowerarm_'+s,'hand_'+s,'spine_02',world(hand.addScaledVector(axis,-.08)),1,v3(k*.7,-.65,-.52).normalize(),end)
- }
- const detach=skull?ramp(t,.1,.29)*(1-ramp(t,1.26,1.53)):0
- const actual=B.hand_r.localToWorld(v3(0,.08,0))
- arrow.position.lerp(actual,1-detach)
- if(skull){
-  if(!active.park)active.park=world(v3(-.81,1.32,-.08))
-  arrow.position.lerp(active.park,detach)
- }
- modeEl.textContent=active?cuts[active.id].name+(stop>0?' · Impact':''):speed>.04?(run>.45?'Course':'Marche')+' · '+speed.toFixed(1)+' m/s':'Aux aguets'
+ if(active?.land){active.land=false;const tip=world(grip.clone().addScaledVector(dir,1.39+slide));tip.y=.01;burst(tip)}
+ modeEl.textContent=active?cuts[active.id].name+(stop>0?' · Impact':''):speed>.04?(run>.45?'Course':'Marche')+' · '+speed.toFixed(1)+' m/s':'En charge'
 }
 const clock=new THREE.Clock()
 R.setAnimationLoop(()=>{
@@ -328,6 +331,7 @@ R.setAnimationLoop(()=>{
   if(dustT>=0){dustT+=dt;for(let i=0;i<N;i++){const v=dv[i];v[1]-=9*dt;dp[i*3]+=v[0]*dt;dp[i*3+1]=Math.max(.02,dp[i*3+1]+v[1]*dt);dp[i*3+2]+=v[2]*dt;v[0]*=.94;v[2]*=.94}
     dg.attributes.position.needsUpdate=true;dust.material.opacity=Math.max(0,1-dustT/1.2);ring.material.opacity=Math.max(0,.8-dustT/3);ring.scale.setScalar(1+dustT*2);if(dustT>3)dustT=-1}
 
+  cam.fov=45+focus*21;cam.updateProjectionMatrix()
   R.render(S,cam)
 })
 }
