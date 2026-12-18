@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Ankou — éditeur de pose</title>
+<meta name="claude:search" content="Éditeur de pose 3D pour un personnage squelette en pierre. On touche une partie du corps pour choisir son os, on la fait tourner avec trois curseurs, avec option symétrie gauche droite, puis on copie la pose en texte. Chaque partie a sa couleur.">
+<style>
+html,body{margin:0;height:100%;background:#1b1d1f;color:#e8e8e8;font:14px system-ui;overflow:hidden;touch-action:none}
+canvas{display:block}
+#p{position:fixed;left:8px;right:8px;bottom:8px;background:#000c;border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+#hd{display:flex;gap:8px;align-items:center}
+#bn{flex:1;font:700 15px system-ui;background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:8px;min-height:40px}
+label.r{display:grid;grid-template-columns:22px 1fr 48px;align-items:center;gap:8px;font-weight:700}
+input[type=range]{width:100%;height:32px}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+button{flex:1;min-height:42px;border:0;border-radius:8px;background:#333;color:#fff;font:700 13px system-ui}
+#cp{background:#2a6bff}
+#sym{display:flex;align-items:center;gap:6px;font-size:13px}
+#msg{position:fixed;top:10px;left:50%;transform:translateX(-50%);background:#000c;padding:6px 12px;border-radius:8px;font-size:13px}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<div id="msg">Chargement…</div>
+<div id="p">
+ <div id="hd"><select id="bn"></select><label id="sym"><input type="checkbox" id="sy" checked>Symétrie</label></div>
+ <label class="r"><span style="color:#ff5d5d">X</span><input type="range" id="rx" min="-180" max="180" step="1" value="0"><span id="vx">0°</span></label>
+ <label class="r"><span style="color:#7fe07f">Y</span><input type="range" id="ry" min="-180" max="180" step="1" value="0"><span id="vy">0°</span></label>
+ <label class="r"><span style="color:#6aa8ff">Z</span><input type="range" id="rz" min="-180" max="180" step="1" value="0"><span id="vz">0°</span></label>
+ <div class="row"><button id="r1">Remettre l'os</button><button id="ra">Tout remettre</button><button id="cp">Copier la pose</button></div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+{
+const $=id=>document.getElementById(id),msg=$('msg');
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x1b1d1f);
+const cam=new THREE.PerspectiveCamera(30,1,.05,100);cam.position.set(2.8,1.7,6.6);
+const ctl=new OrbitControls(cam,R.domElement);ctl.target.set(0,.9,0);ctl.enablePan=false;ctl.update();
+S.add(new THREE.HemisphereLight(0xe8eeff,0x3a3328,1.4));const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(3,5,4);S.add(sun);
+const grid=new THREE.GridHelper(6,12,0x555a55,0x3a3e3a);S.add(grid);
+function size(){const h=innerHeight;R.setSize(innerWidth,h);cam.aspect=innerWidth/h;cam.updateProjectionMatrix();cam.setViewOffset(innerWidth,h,0,h*.17,innerWidth,h)}addEventListener('resize',size);size();
+const PAL={hand:0xff2a2a,lowerarm:0x1f9e3a,upperarm:0x7fe07f,head:0xf4f4f4,spine_02:0xf2c230,spine_01:0xffe680,pelvis:0xff8c1a,thigh:0x9b59d0,calf:0xe056b5,foot:0x23c4d6,root:0x888888};
+const NOMS={root:'racine',pelvis:'bassin',spine_01:'colonne bas',spine_02:'torse',head:'tête',upperarm_l:'bras G',lowerarm_l:'avant-bras G',hand_l:'main G',upperarm_r:'bras D',lowerarm_r:'avant-bras D',hand_r:'main D',thigh_l:'cuisse G',calf_l:'tibia G',foot_l:'pied G',thigh_r:'cuisse D',calf_r:'tibia D',foot_r:'pied D'};
+const B={},RW={},RP={},own={},D={},EUL={};let order=[],AW0,mesh,sel='upperarm_r';
+const deg=Math.PI/180,mirror=n=>n.endsWith('_l')?n.slice(0,-2)+'_r':n.endsWith('_r')?n.slice(0,-2)+'_l':null;
+fetch('ankou_rig.txt').then(r=>r.text()).then(b64=>{const bin=atob(b64.trim()),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+ new GLTFLoader().parse(u.buffer,'',g=>{const m=g.scene;S.add(m);m.updateMatrixWorld(true);
+  m.traverse(o=>{if(o.isBone)B[o.name]=o;if(o.isSkinnedMesh){mesh=o;o.frustumCulled=false;const G=o.geometry,SI=G.attributes.skinIndex,c=new Float32Array(SI.count*3),bn=o.skeleton.bones;
+    for(let i=0;i<SI.count;i++){const n=bn[SI.getX(i)].name,k=Object.keys(PAL).find(k=>n.startsWith(k))||'root',col=new THREE.Color(PAL[k]);if(n.endsWith('_r')&&!n.startsWith('hand'))col.multiplyScalar(.75);c.set([col.r,col.g,col.b],i*3)}
+    G.setAttribute('color',new THREE.BufferAttribute(c,3));o.material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.75})}});
+  B.weapon_r.scale.setScalar(0);AW0=B.root.parent.getWorldQuaternion(new THREE.Quaternion());
+  B.root.traverse(b=>{if(b.isBone&&b.name!=='weapon_r'){order.push(b);RW[b.name]=b.getWorldQuaternion(new THREE.Quaternion());RP[b.name]=b.position.clone();own[b.name]=new THREE.Quaternion();EUL[b.name]=[0,0,0]}});
+  for(const b of order)if(NOMS[b.name])$('bn').add(new Option(NOMS[b.name],b.name));$('bn').value=sel;load();msg.textContent='Touche une partie du corps pour la choisir';
+ })});
+// rotations exprimées dans le repère du perso (X : avant/arrière, Y : torsion, Z : côté), composées le long de la chaîne
+function applyPose(){for(const b of order){const p=b.parent,pb=p.isBone&&D[p.name],dp=pb?D[p.name]:new THREE.Quaternion();D[b.name]=dp.clone().multiply(own[b.name]);
+  const pw=pb?D[p.name].clone().multiply(RW[p.name]):AW0.clone();b.quaternion.copy(pw.invert().multiply(D[b.name].clone().multiply(RW[b.name])));b.position.copy(RP[b.name])}}
+const setOwn=(n,e)=>{EUL[n]=e;own[n].setFromEuler(new THREE.Euler(e[0]*deg,e[1]*deg,e[2]*deg,'YXZ'))};
+function load(){const e=EUL[sel];['rx','ry','rz'].forEach((k,i)=>{$(k).value=e[i];$('v'+k[1]).textContent=e[i]+'°'})}
+function change(){const e=['rx','ry','rz'].map(k=>+$(k).value);['x','y','z'].forEach((k,i)=>$('v'+k).textContent=e[i]+'°');setOwn(sel,e);
+  const mi=mirror(sel);if(mi&&$('sy').checked)setOwn(mi,[e[0],-e[1],-e[2]]);applyPose()}
+['rx','ry','rz'].forEach(k=>$(k).addEventListener('input',change));
+$('bn').addEventListener('change',()=>{sel=$('bn').value;load()});
+$('r1').onclick=()=>{$('rx').value=$('ry').value=$('rz').value=0;change()};
+$('ra').onclick=()=>{for(const n in EUL)setOwn(n,[0,0,0]);applyPose();load()};
+$('cp').onclick=()=>{const o={};for(const n in EUL)if(EUL[n].some(v=>v))o[n]=EUL[n];const txt='POSE ANKOU '+JSON.stringify(o);
+  navigator.clipboard?.writeText(txt).then(()=>{msg.textContent='Pose copiée : colle-la dans la conversation'},()=>{prompt||0;msg.textContent=txt})};
+// toucher une partie = choisir son os (le plus influent sous le doigt)
+const ray=new THREE.Raycaster(),pt=new THREE.Vector2();let down=null;
+R.domElement.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY}});
+R.domElement.addEventListener('pointerup',e=>{if(!down||!mesh||Math.hypot(e.clientX-down.x,e.clientY-down.y)>6)return;
+  pt.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);ray.setFromCamera(pt,cam);const h=ray.intersectObject(mesh)[0];if(!h)return;
+  const SI=mesh.geometry.attributes.skinIndex,n=mesh.skeleton.bones[SI.getX(h.face.a)].name;if(!NOMS[n])return;sel=n;$('bn').value=n;load();msg.textContent=NOMS[n]+' sélectionné'});
+R.setAnimationLoop(()=>{ctl.update();R.render(S,cam)});
+}
+</script></body></html>
