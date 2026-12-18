@@ -253,8 +253,9 @@ function computeCarry(){model.updateMatrixWorld(true);const W2M=v=>model.worldTo
   CARRY.d.copy(sh.clone().sub(pl).normalize());CARRY.G.copy(pl).addScaledVector(CARRY.d,.6);          // la hampe part de la paume gauche et repose sur l'épaule
   const proj=pl.clone().addScaledVector(CARRY.d,pr.clone().sub(pl).dot(CARRY.d));                     // main droite ramenée sur la hampe
   CARRY.wr=wr.add(proj.sub(pr));CARRY.qr=D.hand_r.clone().multiply(RW.hand_r)}
-const PORT={yaw:0,pitch:0,roll:0,c:0,l:{z:0,th:0,rx:0,ry:0,rz:0},r:{z:0,th:0,rx:0,ry:0,rz:0}};let PI0=null;
-try{const sv=JSON.parse(localStorage.getItem('ankou_port')||'null');if(sv)Object.assign(PORT,sv)}catch(e){}
+const PORT_DEF={"yaw":-4,"pitch":11,"roll":-21,"c":0.02,"sx":0,"l":{"z":0.14,"th":21,"rx":-5,"ry":-11,"rz":6},"r":{"z":0.09,"th":52,"rx":-7,"ry":-14,"rz":0}};
+const PORT=JSON.parse(JSON.stringify(PORT_DEF));let PI0=null;
+try{const sv=JSON.parse(localStorage.getItem('ankou_port2')||'null');if(sv)Object.assign(PORT,sv)}catch(e){}
 const arrowQm=z=>{const x=new THREE.Vector3().crossVectors(v3(0,1,0),z).normalize(),y=new THREE.Vector3().crossVectors(z,x);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z))};
 function portInit(){ // capture des sockets à partir de ta pose (une fois)
   model.updateMatrixWorld(true);const W2M=v=>model.worldToLocal(v.clone()),pm=s=>{const c=capW('hand_'+s);return W2M(c.a.clone().lerp(c.b,.5))};
@@ -266,20 +267,20 @@ function portInit(){ // capture des sockets à partir de ta pose (une fois)
 const shoulderTop=()=>model.worldToLocal(B.upperarm_r.getWorldPosition(new THREE.Vector3())).add(v3(-.05,.195,-.03));
 function portPose(){const P=PORT,o=PI0,h=new THREE.Vector3().crossVectors(v3(0,1,0),o.d0).normalize();
   const d=o.d0.clone().applyAxisAngle(h,P.pitch*deg).applyAxisAngle(v3(0,1,0),P.yaw*deg).normalize();
-  const Qa=arrowQm(d).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0,0,1),P.roll*deg)),S=shoulderTop(),G=S.clone().addScaledVector(d,-(o.cZ+P.c));return{d,Qa,G}}
+  const Qa=arrowQm(d).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0,0,1),P.roll*deg)),S=shoulderTop().add(v3(P.sx||0,0,0)),G=S.clone().addScaledVector(d,-(o.cZ+P.c));return{d,Qa,G}}
 function carryHands(){if(HK2>.3||t>=0||!PI0)return;const {Qa,G}=CP;
   for(const[s,sg]of[['l',1],['r',-1]]){const h=PORT[s],o=PI0[s],R=new THREE.Quaternion().setFromAxisAngle(v3(0,0,1),h.th*deg).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(h.rx*deg,h.ry*deg,h.rz*deg,'YXZ')));
     const wl=v3(0,0,o.z+h.z).add(o.rel.clone().applyQuaternion(R)),wm=G.clone().add(wl.applyQuaternion(Qa)),qm=Qa.clone().multiply(R).multiply(o.q);
     armIK(s,sg,model.localToWorld(wm),1,qm)}}
 let CP=null;
-function buildPortUI(){const box=document.getElementById('ppc'),F=[['Flèche (pivot : épaule)',[['yaw','Lacet',-90,90,1],['pitch','Tangage',-90,90,1],['roll','Roulis (autour du manche)',-180,180,1],['c','Point d\'appui sur le manche',-.6,.6,.01]]],
+function buildPortUI(){const box=document.getElementById('ppc'),F=[['Flèche (pivot : épaule)',[['yaw','Lacet',-90,90,1],['pitch','Tangage',-90,90,1],['roll','Roulis (autour du manche)',-180,180,1],['c','Point d\'appui sur le manche',-.6,.6,.01],['sx','Sur l\'épaule : cou (+) ↔ bout (−)',-.2,.2,.01]]],
    ['Main gauche',[['l.z','Glisser sur le manche',-.8,.8,.01],['l.th','Tourner autour du manche',-180,180,1],['l.rx','Rotation X',-90,90,1],['l.ry','Rotation Y',-90,90,1],['l.rz','Rotation Z',-90,90,1]]],
    ['Main droite',[['r.z','Glisser sur le manche',-.8,.8,.01],['r.th','Tourner autour du manche',-180,180,1],['r.rx','Rotation X',-90,90,1],['r.ry','Rotation Y',-90,90,1],['r.rz','Rotation Z',-90,90,1]]]];
-  const get=k=>k.includes('.')?PORT[k[0]][k.slice(2)]:PORT[k],put=(k,v)=>{if(k.includes('.'))PORT[k[0]][k.slice(2)]=v;else PORT[k]=v;try{localStorage.setItem('ankou_port',JSON.stringify(PORT))}catch(e){}};
+  const get=k=>k.includes('.')?PORT[k[0]][k.slice(2)]:PORT[k],put=(k,v)=>{if(k.includes('.'))PORT[k[0]][k.slice(2)]=v;else PORT[k]=v;try{localStorage.setItem('ankou_port2',JSON.stringify(PORT))}catch(e){}};
   box.innerHTML=F.map(([t,L])=>'<h4>'+t+'</h4>'+L.map(([k,n,a,b,st])=>`<label>${n}<input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}" value="${get(k)}"><span>${get(k)}</span></label>`).join('')).join('');
   box.querySelectorAll('input').forEach(i=>i.addEventListener('input',()=>{put(i.dataset.k,+i.value);i.nextElementSibling.textContent=i.value}))}
 document.getElementById('pt').onclick=()=>document.getElementById('pp').classList.toggle('on');document.getElementById('ppx').onclick=()=>document.getElementById('pp').classList.remove('on');
-document.getElementById('pr0').onclick=()=>{Object.assign(PORT,{yaw:0,pitch:0,roll:0,c:0,l:{z:0,th:0,rx:0,ry:0,rz:0},r:{z:0,th:0,rx:0,ry:0,rz:0}});try{localStorage.removeItem('ankou_port')}catch(e){}buildPortUI()};
+document.getElementById('pr0').onclick=()=>{Object.assign(PORT,JSON.parse(JSON.stringify(PORT_DEF)));try{localStorage.removeItem('ankou_port2')}catch(e){}buildPortUI()};
 document.getElementById('pcp').onclick=()=>{const t='PORT ANKOU '+JSON.stringify(PORT);navigator.clipboard?.writeText(t).then(()=>{document.getElementById('pcp').textContent='Copié !'},()=>{document.getElementById('pcp').textContent='Copie refusée'})};
 let PAC=null,LASTP=null,atk=null,pb=0,PLW={p:new THREE.Vector3(),d:v3(0,-1,0)},HELD={p:new THREE.Vector3(),d:v3(0,1,0)};
 function carryGD(r){return{G:CARRY.G.clone(),d:CARRY.d.clone()}}
