@@ -19,6 +19,8 @@ details label{display:flex;flex-direction:column;font-size:11px;margin-top:6px}
 #lk{position:fixed;right:44px;bottom:160px;width:64px;height:64px;border-radius:50%;border:2px solid #ff4a3d;background:#0008;color:#fff;font:800 12px system-ui}
 #lk.on{background:#ff4a3d}
 #pt{position:fixed;top:10px;left:10px;height:40px;padding:0 14px;border:0;border-radius:8px;background:#2a6bff;color:#fff;font:800 13px system-ui}
+.tg{position:fixed;top:10px;height:40px;padding:0 10px;border:1px solid #666;border-radius:8px;background:#0009;color:#bbb;font:800 11px system-ui}.tg.on{background:#d9a441;color:#1b1d1f;border-color:#d9a441}
+#tk{left:84px}#tc{left:180px}
 #pp{position:fixed;bottom:8px;left:8px;right:8px;max-height:44vh;z-index:5;overflow:auto;background:#000d;border-radius:12px;padding:10px 12px;display:none;font-size:12px}
 #pp.on{display:block}.pph{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.pph button{background:#333;color:#fff;border:0;border-radius:6px;width:36px;height:32px}
 #pp h4{margin:10px 0 2px;font-size:12px;color:#9ec1ff}#pp label{display:grid;grid-template-columns:118px 1fr 44px;gap:6px;align-items:center}#pp input{width:100%}
@@ -30,7 +32,7 @@ details label{display:flex;flex-direction:column;font-size:11px;margin-top:6px}
 <div id="st">Chargement du modèle…</div>
 <div id="joy"><div id="knob"></div></div><div id="mode">à l'arrêt</div>
 <button id="lk">LOCK</button><button id="atk">ARME</button><button id="go">TÊTE</button><button id="pz" aria-label="Pause">❚❚</button>
-<button id="pt">PORT</button>
+<button id="pt">PORT</button><button id="tk" class="tg on">KORRIGAN</button><button id="tc" class="tg">CAM LIBRE</button>
 <div id="pp"><div class="pph"><b>Port de la flèche</b><button id="ppx">✕</button></div><div id="ppc"></div>
 <div class="row"><button id="pr0">Réinitialiser</button><button id="pcp">Copier le port</button></div></div>
 <details><summary>Réglages</summary>
@@ -468,9 +470,12 @@ function assist(range,any=2.2){if(!EN.alive||EN.dying)return null;const to=EN.p.
 function homeTo(tg,dt,want,budget){const to=tg.p.clone().sub(model.position);to.y=0;const d=to.length(),ty=Math.atan2(to.x,to.z);let dd=ty-yaw;dd=Math.atan2(Math.sin(dd),Math.cos(dd));yaw+=dd*(1-Math.exp(-20*dt));model.rotation.y=yaw;
   if(d>want&&budget.v>0){const st=Math.min(d-want,9*dt,budget.v);budget.v-=st;model.position.addScaledVector(to.normalize(),st)}}
 const HB_={v:0};let STG=null;
+let KOR=true;
+document.getElementById('tk').onclick=e=>{KOR=!KOR;e.currentTarget.classList.toggle('on',KOR);if(KOR){EN.respawn=0;EN.alive=false}else{EN.alive=false;EN.g.visible=false;EN.respawn=1e9;LOCK=false}};
+document.getElementById('tc').onclick=e=>{CM.free=!CM.free;e.currentTarget.classList.toggle('on',CM.free)};
 function camUpd(dt){const P=model.position,lk=LOCK&&EN.alive;CM.idle+=dt;
-  if(lk){const d=P.clone().sub(EN.p);const ty=Math.atan2(d.x,d.z);let dd=ty-CM.yaw;dd=Math.atan2(Math.sin(dd),Math.cos(dd));CM.yaw+=dd*(1-Math.exp(-5*dt))}
-  else if(CM.idle>1.2&&speed>.4){let dd=yaw+Math.PI-CM.yaw;dd=Math.atan2(Math.sin(dd),Math.cos(dd));CM.yaw+=dd*(1-Math.exp(-1.2*dt))} // suivi paresseux derrière le perso
+  if(lk&&!CM.free){const d=P.clone().sub(EN.p);const ty=Math.atan2(d.x,d.z);let dd=ty-CM.yaw;dd=Math.atan2(Math.sin(dd),Math.cos(dd));CM.yaw+=dd*(1-Math.exp(-5*dt))}
+  else if(!CM.free&&CM.idle>1.2&&speed>.4){let dd=yaw+Math.PI-CM.yaw;dd=Math.atan2(Math.sin(dd),Math.cos(dd));CM.yaw+=dd*(1-Math.exp(-1.2*dt))} // suivi paresseux derrière le perso
   const look=lk?P.clone().lerp(EN.p,.4).setY(1):v3(P.x,1+P.y*.5,P.z);ctl.target.lerp(look,dt?1-Math.exp(-8*dt):1);
   const cp=Math.cos(CM.pitch);cam.position.set(ctl.target.x+Math.sin(CM.yaw)*cp*CM.dist,ctl.target.y+Math.sin(CM.pitch)*CM.dist,ctl.target.z+Math.cos(CM.yaw)*cp*CM.dist);cam.lookAt(ctl.target);
   sun.position.set(P.x+3,6,P.z+4);sun.target.position.copy(P);
