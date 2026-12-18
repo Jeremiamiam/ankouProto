@@ -8,6 +8,61 @@ Chaque séance de polish ajoute une entrée en haut : date, recherche faite (ave
 - Code : jamais de commentaire `//` en fin de ligne suivi de code ; utiliser `/* … */`.
 - Granit : lourd, inertie, impacts au sol. Course nerveuse façon Mario.
 
+## 18/12/2026, 6 h 30 — Demi-tour à pleine course (dérapage puis pivot)
+
+**Recherche** — sujet : le demi-tour en course d'un perso lourd mais nerveux.
+- Super Mario 64 (code décompilé, wiki Ukikipedia) : le dérapage « Turning Around » se déclenche quand le stick est tiré en arrière et que la vitesse est ≥ 16, soit la moitié de la vitesse max de 32 ; sa durée dépend de la vitesse au départ ; depuis le dérapage, A donne le side flip (vitesse avant 8, vitesse verticale 62, orienté vers le stick). Hors dérapage, le corps ne tourne que de 11,25° par image (30 i/s), le freinage normal est de 1 par image. [Turning Around](https://ukikipedia.net/wiki/Special:MobileDiff/17027...18182) · [Walking](https://ukikipedia.net/wiki/Walking) · [Side Flip](https://ukikipedia.net/wiki/Side_Flip). De mémoire du code (non revérifié ici) : seuil d'angle ≈ 100°, freinage 2 par image en dérapage (≈ 0,5 s depuis la vitesse max).
+- Animation de transition : le demi-tour est le moment où le perso « décide » ; un perso affirmé tourne sans regarder d'abord ; la force de la poussée du stick peut doser la transition ; il faut peu d'images pour rester réactif. [Growing game animation — transitions & player input](https://www.gamedeveloper.com/art/opinion-growing-game-animation---transitions-player-input)
+- Constat sur le proto avant changement : à 5,2 m/s, la direction de déplacement s'inversait instantanément et le corps pivotait de 180° en ~5 images en gardant toute sa vitesse → 4,7 m/s de déplacement à reculons et un à-coup de rotation de tout le corps (saccade 13 sur bassin/buste/bras). Aucun poids.
+
+**Changé** (`web/index.html`)
+- Nouveau **dérapage** : si on tire le stick à plus de 110° de la direction du corps à plus de 2,8 m/s (≈ la moitié de la course, comme Mario), l'Ankou continue tout droit en freinant à 18 m/s² (≈ 0,24 s depuis 5,2 m/s) : buste en arrière, jambe de tête tendue devant (talon qui racle), jambe arrière pliée, bassin 10 cm plus bas, poussière aux pieds toutes les 45 ms, raclement (bruit filtré passe-bande 900 → 300 Hz), petite secousse caméra.
+- Puis **pivot** de 0,18 s en courbe douce (pas d'à-coup), appui sourd + poussière, et relance à 2 m/s vers la nouvelle direction (l'accélération normale prend le relais). Total ≈ 0,42 s : plus court que Mario 64 pour garder la course nerveuse, assez long pour lire la masse.
+- Stick lâché pendant le dérapage = freinage jusqu'à l'arrêt, sans pivot. Stick revenu vers l'avant = on annule. Saut pendant le dérapage = saut normal (le dérapage s'efface). Pas de dérapage en marche, en verrouillage, en l'air ou en attaque.
+- Pieds non verrouillés pendant le dérapage (ils glissent, c'est voulu) ; la cadence de pas est ralentie de 80 %.
+- Affichage du mode : « dérapage », « demi-tour ».
+- Banc : 5 scénarios `demitour_course`, `demitour_marche`, `demitour_lache`, `demitour_saut`, `demitour_esc` ; nouvelle mesure et colonne **recule** (vitesse de déplacement à reculons du corps, m/s) dans `tools/qa.py`.
+- Captures : `captures/2026-12-18-demitour-derapage.png`, `captures/2026-12-18-demitour-pivot.png`.
+
+**Banc** (lignes existantes identiques à la séance précédente ; même scénario sans dérapage, mesuré avant : `demitour_course` saccade 13,2 et recule 4,7 m/s ; `demitour_esc` saccade 48,6, genou 20,4 cm, recule 4,7 m/s ; `demitour_saut` saccade 20,3, pied sous le sol 7,5 cm)
+```
+scénario                  flèche              bras               sol             genou            glisse           saccade            recule
+idle                          ok                ok                ok                ok                ok                ok                ok
+marche                        ok                ok                ok                ok      0.3cm@1.97                 ok                ok
+course                        ok                ok                ok                ok      0.5cm@0.47       1.2  @2.6                  ok
+transitions                   ok                ok                ok                ok      2.8cm@2.57       6.9  @1.45                 ok
+virage_course                 ok      0.2cm@2.15                 ok                ok      0.6cm@1.25       2.0  @2.6                  ok
+fauche                        ok      8.5cm@0.05                 ok                ok                ok     16.0  @0.58                 ok
+combo                         ok     10.3cm@0.43                 ok                ok                ok    125.0  @1.57                 ok
+combo_marche                  ok      9.8cm@0.93                 ok                ok      0.3cm@1.97      69.9  @1.08                 ok
+combo_course                  ok     11.3cm@1.43                 ok                ok      0.5cm@0.47     137.2  @2.12                 ok
+esc_monte                     ok                ok                ok                ok      0.2cm@1.92      15.6  @1.8                  ok
+esc_descend                   ok                ok                ok                ok      1.1cm@4.27      14.1  @2.4                  ok
+esc_course                    ok                ok      3.6cm@0.83      20.2cm@2.22       0.5cm@0.47      43.1  @2.3                  ok
+rampe_marche                  ok                ok                ok                ok      0.2cm@1.97       6.9  @3.25                 ok
+rampe_course                  ok                ok      1.9cm@2.57      19.0cm@2.47       0.5cm@0.47      13.7  @0.97                 ok
+rochers_marche                ok                ok                ok                ok      0.4cm@5.85       7.8  @2.5                  ok
+rochers_course                ok                ok                ok      5.0cm@1.93       0.5cm@0.47      14.2  @0.7                  ok
+devers                        ok                ok                ok                ok      0.3cm@4.3        9.7  @2.48                 ok
+chute                         ok                ok      2.4cm@1.3                  ok      0.2cm@2.5       13.0  @1.43                 ok
+mur                           ok                ok     19.9cm@0.23       9.9cm@1.2                  ok     36.6  @1.08                 ok
+saut                          ok                ok                ok                ok                ok      2.3  @0.77                 ok
+saut_court                    ok                ok                ok                ok                ok                ok                ok
+saut_course                   ok                ok      2.3cm@1.78       0.2cm@2.13       0.5cm@0.47       8.0  @1.08                 ok
+saut_marche                   ok                ok                ok                ok                ok      8.6  @1.08                 ok
+saut_rebond                   ok                ok                ok                ok                ok     21.3  @0.85                 ok
+saut_marche_esc                ok                ok                ok                ok      0.2cm@2.45      14.6  @0.68                 ok
+saut_coyote                   ok                ok                ok                ok      0.4cm@2.93      18.0  @1.13                 ok
+demitour_course                ok      1.2cm@1.43                 ok                ok      0.5cm@0.47       0.8  @1.9                  ok
+demitour_marche                ok                ok                ok                ok      0.6cm@1.97       9.5  @1.22       0.7m/s@1.22 
+demitour_lache                ok      1.0cm@1.45                 ok                ok      0.5cm@0.47                 ok                ok
+demitour_saut                 ok      0.5cm@1.38                 ok      3.1cm@2.25       0.5cm@0.47      14.6  @2.08                 ok
+demitour_esc                  ok      0.1cm@1.33       5.2cm@1.63      19.5cm@2.03       0.7cm@1.78      32.4  @2.13                 ok
+tete                          ok      2.2cm@1.83                 ok                ok                ok     74.1  @0.68                 ok
+tete_marche                   ok      5.8cm@0.92                 ok                ok                ok     95.4  @1.03                 ok
+tete_course                   ok      2.7cm@2.83                 ok                ok      0.5cm@2.98     128.0  @2.85                 ok
+```
+
 ## 18/12/2026, 5 h 30 — Saut (anticipation, apex, réception lourde, coyote, mémoire d'appui)
 
 **Recherche** — sujet : le saut d'un perso lourd mais réactif.
@@ -64,7 +119,7 @@ tete_course                   ok      2.7cm@2.83                 ok             
 Banc vert sur marche, course, virages, escalier (montée/descente), rampe 20°/30°, rochers, dévers, chute, mur. Restes connus : à-coup en course dans la descente d'escalier (≈43), la flèche n'a pas de collision avec le décor, attaques non adaptées au relief.
 
 ## Pistes (backlog moveset)
-- Demi-tour à pleine course (dérapage, pivot), virage serré qui penche
+- Virage serré qui penche (à pleine course, sans aller jusqu'au dérapage)
 - Départ (impulsion) et arrêt (pied planté, buste qui continue) dédiés
 - Idle vivant : respiration de pierre, micro-ajustements, variations après quelques secondes
 - Enjamber / escalader un rebord de 30 à 60 cm
@@ -78,4 +133,8 @@ Banc vert sur marche, course, virages, escalier (montée/descente), rampe 20°/3
 - Saut : la flèche ne réagit pas au saut (rebond de la flèche au décollage et à la réception)
 - Sauter sur une marche haute ou un rocher : aujourd'hui le mur bloque à 30 cm au-dessus du corps en l'air ; tester la montée sur un rebord de 60 cm
 - Saut + attaque en l'air : à décider (aujourd'hui l'arme et la tête sont possibles en l'air, non testé)
-
+- Demi-tour : side flip (saut pendant le dérapage = saut arrière vrillé, plus haut, vers le stick) comme Mario 64
+- Demi-tour : régler la pose à l'œil (talon qui racle plus visible, pied de tête au sol) ; le bras gauche frôle le buste de 1,2 cm quand le buste part en arrière
+- Demi-tour dans l'escalier : pied 5 cm sous le sol à la relance (1,63 s) et genou à l'envers 19,5 cm (déjà présent en course dans l'escalier)
+- Demi-tour en marche : petite saccade (9,5) et 0,7 m/s à reculons pendant 1 image — ralentir un peu le pivot en marche (granit)
+- Demi-tour : traces de raclement au sol (décalcomanie qui s'efface) et flèche qui part en avant par inertie puis revient

@@ -10,13 +10,13 @@ with sync_playwright() as p:
     r=pg.evaluate('QA.run()');b.close()
 if errs:print('ERREURS',errs)
 json.dump(r,open('qa_report.json','w'))
-cats=[('flèche','flèche→'),('bras','bras'),('sol','sous sol'),('genou','envers'),('glisse','glisse'),('saccade','saccade')]
+cats=[('flèche','flèche→'),('bras','bras'),('sol','sous sol'),('genou','envers'),('glisse','glisse'),('saccade','saccade'),('recule','recule')]
 print(f"{'scénario':14s}"+''.join(f"{c:>18s}" for c,_ in cats))
 for sc,ch in r.items():
     row=f"{sc:14s}"
     for c,key in cats:
         vs=[(k,v) for k,v in ch.items() if key in k]
         if not vs: row+=f"{'ok':>18s}";continue
-        k,v=max(vs,key=lambda kv:kv[1]['max']);u='' if c=='saccade' else 'cm';val=v['max'] if c=='saccade' else v['max']*100
+        k,v=max(vs,key=lambda kv:kv[1]['max']);u={'saccade':'','recule':'m/s'}.get(c,'cm');val=v['max'] if c in('saccade','recule') else v['max']*100
         row+=f"{val:>9.1f}{u:2s}@{v['at']:<5}"
     print(row)
