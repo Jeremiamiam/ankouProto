@@ -8,6 +8,69 @@ Chaque séance de polish ajoute une entrée en haut : date, recherche faite (ave
 - Code : jamais de commentaire `//` en fin de ligne suivi de code ; utiliser `/* … */`.
 - Granit : lourd, inertie, impacts au sol. Course nerveuse façon Mario.
 
+## 18/12/2026, 7 h 30 — Arrêt de course (freinage court, buste qui continue)
+
+**Recherche** — sujet : l'arrêt après une course (backlog « départ et arrêt dédiés »).
+- Super Mario 64 (code décompilé, wiki Ukikipedia) : stick lâché, la vitesse baisse de 1 par image (30 i/s) sur sol plat, cible 0 ; au-dessus de 16 (la moitié de la vitesse max de 32) Mario passe dans une action dédiée **Braking**, en dessous **Decelerating**. Décélération linéaire, pas exponentielle. [Walking](https://ukikipedia.net/wiki/Walking)
+- Animation de transition (Valve/Source) : les transitions se règlent en multiples de 6 images ; 6 à 12 images pour ce qui doit être réactif, **18 à 24 images pour un arrêt**, parce que le perso porte sa vitesse dans l'arrêt et que les images en plus « vendent le poids » ; on peut ajouter 6 à 12 images de follow-through **interruptible**. [Designing animation for speed](https://gamedeveloper.com/art/opinion-designing-animation-for-speed)
+- Erreurs courantes : ne pas couper un arrêt avant la fin de son écrasement ; un stick qui passe par le centre ne doit pas déclencher un faux arrêt ; pas de déplacement de racine pendant l'idle (sinon les pieds glissent). [Common mistakes in game animation](https://www.gamedeveloper.com/programming/common-mistakes-in-game-animation)
+- Daniel Holden : vitesse lissée par ressort critique, et un peu de glisse vaut mieux qu'une pose cassée ; marche ≈ 1,75 m/s, course ≈ 4 m/s en capture. [Code vs data driven displacement](https://theorangeduck.com/page/code-vs-data-driven-displacement)
+- Constat sur le proto avant changement : stick lâché à 5,2 m/s, la vitesse décroissait en exponentielle (λ 4,5) : 1,03 s et 1,11 m pour s'arrêter, jambes qui pédalent au ralenti, aucun moment d'arrêt lisible ; le pied d'appui glissait de 2,1 cm/image (le cycle repasse en marche, l'appui s'allonge pendant que le corps avance encore).
+
+**Changé** (`web/index.html`)
+- Nouvel **arrêt de course** : stick lâché à plus de 2,8 m/s (comme le seuil de dérapage) → freinage **linéaire** à 13 m/s² : 0,40 s (24 images) et 1,0 m depuis la pleine course. En marche rien ne change (0,62 s, granit lourd).
+- Pendant le freinage, la **cadence tient** (85 % de la vitesse de départ) et la foulée raccourcit ; le cycle reste « course » puis redescend en douceur (vitesse de cycle qui retombe en exp(−5 t)). Résultat : plus de pied qui glisse à l'arrêt (2,1 → 0,5 cm, la valeur normale de course).
+- Au moment où il se plante (vitesse ≤ 0,2 m/s) : **buste qui continue** vers l'avant (ressort sous-amorti k 140, c 11 : ≈ 7,4° en avant puis 1,3° en arrière, posé en ≈ 0,5 s), bassin qui tasse (5,5 cm, via la réception existante), appui sourd, poussière aux deux pieds, petite secousse. Tout est dosé selon la vitesse de départ.
+- Interruptible : stick repoussé → on repart ; saut, attaque, verrouillage, chute → l'arrêt s'efface. Le buste penché en arrière pendant le freinage vient du terme d'accélération existant.
+- Affichage du mode : « arrêt ». Outil `STOP_TEST(joy)` (durée, distance, angle du buste) pour la prochaine séance.
+- Banc : 6 scénarios `arret_course`, `arret_marche`, `arret_relance`, `arret_saut`, `arret_esc`, `arret_rampe`.
+- Capture : `captures/2026-12-18-arret-course.png` (course, freinage, pied planté, buste qui continue, posé).
+
+**Banc** (lignes existantes identiques à la séance précédente à ±0,3 près, bruit du banc ; scénarios d'arrêt mesurés avant le changement : `arret_course` glisse 2,1 cm ; `arret_relance` glisse 2,1 cm, saccade 1,2 ; `arret_saut` glisse 1,3 cm ; `arret_esc` saccade 21,8, genou 7,6 cm ; `arret_rampe` saccade 13,7, genou 5,6 cm)
+```
+scénario                  flèche              bras               sol             genou            glisse           saccade            recule
+idle                          ok                ok                ok                ok                ok                ok                ok
+marche                        ok                ok                ok                ok      0.3cm@1.97                 ok                ok
+course                        ok                ok                ok                ok      0.5cm@0.47       1.2  @2.6                  ok
+transitions                   ok                ok                ok                ok      2.8cm@2.57       6.9  @1.45                 ok
+virage_course                 ok      0.2cm@2.15                 ok                ok      0.6cm@1.25       2.0  @2.6                  ok
+fauche                        ok      8.5cm@0.05                 ok                ok                ok     16.0  @0.58                 ok
+combo                         ok     10.3cm@0.43                 ok                ok                ok    125.1  @1.57                 ok
+combo_marche                  ok      9.8cm@0.93                 ok                ok      0.3cm@1.97      69.9  @1.08                 ok
+combo_course                  ok     11.3cm@1.43                 ok                ok      0.5cm@0.47     137.2  @2.12                 ok
+esc_monte                     ok                ok                ok                ok      0.2cm@1.92      15.6  @1.8                  ok
+esc_descend                   ok                ok                ok                ok      1.1cm@4.27      14.1  @2.4                  ok
+esc_course                    ok                ok      3.4cm@0.83      20.2cm@2.22       0.5cm@0.47      43.1  @2.3                  ok
+rampe_marche                  ok                ok                ok                ok      0.2cm@1.97       6.9  @3.25                 ok
+rampe_course                  ok                ok      1.9cm@2.57      19.0cm@2.47       0.5cm@0.47      13.7  @0.97                 ok
+rochers_marche                ok                ok                ok                ok      0.4cm@5.85       7.8  @2.5                  ok
+rochers_course                ok                ok                ok      5.0cm@1.93       0.5cm@0.47      14.2  @0.7                  ok
+devers                        ok                ok                ok                ok      0.3cm@4.3        9.7  @2.48                 ok
+chute                         ok                ok      2.4cm@1.3                  ok      0.2cm@2.5       13.0  @1.43                 ok
+mur                           ok                ok     19.8cm@0.23       9.9cm@1.2                  ok     36.6  @1.08                 ok
+saut                          ok                ok                ok                ok                ok      2.3  @0.77                 ok
+saut_court                    ok                ok                ok                ok                ok                ok                ok
+saut_course                   ok                ok      2.3cm@1.78       0.2cm@2.13       0.5cm@0.47       8.0  @1.08                 ok
+saut_marche                   ok                ok                ok                ok                ok      8.6  @1.08                 ok
+saut_rebond                   ok                ok                ok                ok                ok     21.3  @0.85                 ok
+saut_marche_esc                ok                ok                ok                ok      0.2cm@2.45      14.6  @0.68                 ok
+saut_coyote                   ok                ok                ok                ok      0.4cm@2.93      18.0  @1.13                 ok
+demitour_course                ok      1.1cm@1.43                 ok                ok      0.5cm@0.47       0.8  @1.9                  ok
+demitour_marche                ok                ok                ok                ok      0.6cm@1.97       9.5  @1.22       0.7m/s@1.22 
+demitour_lache                ok      0.9cm@1.48                 ok                ok      0.5cm@0.47                 ok                ok
+demitour_saut                 ok      0.5cm@1.38                 ok      3.1cm@2.25       0.5cm@0.47      14.6  @2.08                 ok
+demitour_esc                  ok      0.1cm@1.33       5.2cm@1.63      19.5cm@2.03       0.7cm@1.78      32.4  @2.13                 ok
+arret_course                  ok                ok                ok                ok      0.5cm@0.47       8.9  @1.58                 ok
+arret_marche                  ok                ok                ok                ok                ok                ok                ok
+arret_relance                 ok                ok                ok                ok      0.5cm@0.47       2.0  @1.37                 ok
+arret_saut                    ok                ok                ok                ok      0.5cm@0.47       2.2  @2.07                 ok
+arret_esc                     ok                ok      3.4cm@0.83       7.6cm@0.63       0.5cm@0.47      23.2  @1.13                 ok
+arret_rampe                   ok                ok      0.3cm@0.67       5.6cm@0.63       0.5cm@0.47      13.7  @0.97                 ok
+tete                          ok      2.2cm@1.83                 ok                ok                ok     74.1  @0.68                 ok
+tete_marche                   ok      5.8cm@0.92                 ok                ok                ok     95.4  @1.03                 ok
+tete_course                   ok      2.7cm@2.83                 ok                ok      0.5cm@2.98     128.0  @2.85                 ok
+```
+
 ## 18/12/2026, 6 h 30 — Demi-tour à pleine course (dérapage puis pivot)
 
 **Recherche** — sujet : le demi-tour en course d'un perso lourd mais nerveux.
@@ -120,7 +183,11 @@ Banc vert sur marche, course, virages, escalier (montée/descente), rampe 20°/3
 
 ## Pistes (backlog moveset)
 - Virage serré qui penche (à pleine course, sans aller jusqu'au dérapage)
-- Départ (impulsion) et arrêt (pied planté, buste qui continue) dédiés
+- Départ (impulsion) dédié : premier pas qui pousse, buste en avant (l'arrêt est fait)
+- Arrêt : la pose du pied planté reste celle du cycle (à 0,38 s la jambe arrière est encore en l'air) ; essayer une vraie pose « pied de tête planté devant, jambe arrière qui ramène » et un pas de rattrapage si le pied libre est loin
+- Arrêt : petite saccade (8,9, mollet droit) au moment où il se plante ; saccade 23 dans l'escalier pendant la course (déjà 22 avant)
+- Arrêt : régler à l'œil sur téléphone (seuil 2,8 m/s, 13 m/s², buste 7°) ; arrêt intermédiaire depuis la marche rapide ?
+- Arrêt : la flèche pourrait partir en avant par inertie puis revenir (même ressort que le buste)
 - Idle vivant : respiration de pierre, micro-ajustements, variations après quelques secondes
 - Enjamber / escalader un rebord de 30 à 60 cm
 - Glissade sur pente raide, sol glissant

@@ -230,11 +230,24 @@ function skidPose(){SK.cr=.1*SK.w;if(SK.w<.01)return;const w=SK.w;
 function scrape(dur){try{AC=AC||new AudioContext();const t=AC.currentTime,d=Math.max(.15,dur),b=AC.createBuffer(1,AC.sampleRate*d,AC.sampleRate),dd=b.getChannelData(0);
   for(let i=0;i<dd.length;i++)dd[i]=(Math.random()*2-1)*Math.pow(1-i/dd.length,1.5);const n=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();
   n.buffer=b;f.type='bandpass';f.frequency.setValueAtTime(900*vr(),t);f.frequency.exponentialRampToValueAtTime(300,t+d);f.Q.value=1.2;g.gain.value=.35;n.connect(f).connect(g).connect(AC.destination);n.start(t)}catch(e){}}
+/* ---------- arrêt de course : pied planté, buste qui continue (Super Mario 64 : freinage dédié dès la moitié de la vitesse max ;
+   animateurs : un arrêt se vend en 18 à 24 images, follow-through interruptible de 6 à 12 images)
+   chiffres : seuil 2,8 m/s, freinage constant 13 m/s² (≈ 0,4 s depuis 5,2 m/s), puis buste qui part en avant (ressort sous-amorti ≈ 9°) et bassin qui tasse */
+const AR={ph:0,t:0,v0:0,vs:0,s:{x:0,v:0}},ARV=2.8,ARDEC=13,ARK=140,ARC=11,ARCAD=.85,ARVS=5; /* au freinage la foulée raccourcit mais la cadence tient : pas de pied qui glisse */
+function arret(dt,I,lock){const has=!lock&&I.m>.12;
+  if(!AR.ph&&!has&&!lock&&!SK.ph&&!JP.on&&JP.ant<0&&!falling&&t<0&&!atk&&speed>ARV){AR.ph=1;AR.t=0;AR.v0=speed}
+  if(AR.ph===1){AR.t+=dt;
+    if(has||lock||SK.ph||JP.on||JP.ant>=0||falling||t>=0||atk)AR.ph=0;
+    else if(speed<=.2){AR.ph=0;const k=Math.min(1,AR.v0/5.2);AR.s.v+=3.2*k;LANDC=Math.max(LANDC,.055*k);trauma=Math.min(1,trauma+.12*k);thud(.25+.2*k);
+      for(const sd of['l','r'])puff(B['foot_'+sd].getWorldPosition(new THREE.Vector3()),(3+4*k)|0)}}
+  const h=Math.min(dt,1/30);AR.s.v+=(-AR.s.x*ARK-AR.s.v*ARC)*h;AR.s.x+=AR.s.v*h;
+  AR.vs=AR.ph?Math.max(speed,AR.v0*ARCAD):AR.vs*Math.exp(-ARVS*dt);
+  return AR.ph===1}
 function loco(dt,lock){
   const I=QDIR?{x:0,y:0,m:QDIR.m}:input();let target=0;
-  const SKon=skid(dt,I,lock);
+  const SKon=skid(dt,I,lock),ARon=!SKon&&arret(dt,I,lock);
   if(!lock&&I.m>.12)target=I.m<.75?WALK*I.m/.75:lerp(WALK,$('vRun'),(I.m-.75)/.25);
-  if(!SKon){const sp0=speed;speed=lerp(speed,target,1-Math.exp(-(target>speed?(target>WALK*1.5?5:3.5):lock?9:4.5)*(JP.on?.35:1)*dt));acc=lerp(acc,(speed-sp0)/Math.max(dt,1e-3),1-Math.exp(-6*dt));
+  if(!SKon){const sp0=speed;speed=ARon?Math.max(0,speed-ARDEC*dt):lerp(speed,target,1-Math.exp(-(target>speed?(target>WALK*1.5?5:3.5):lock?9:4.5)*(JP.on?.35:1)*dt));acc=lerp(acc,(speed-sp0)/Math.max(dt,1e-3),1-Math.exp(-6*dt));
   if(!lock&&I.m>.12){const az=Math.atan2(cam.position.x-ctl.target.x,cam.position.z-ctl.target.z);
     let wx=I.x*Math.cos(az)+I.y*Math.sin(az),wz=-I.x*Math.sin(az)+I.y*Math.cos(az);if(QDIR){wx=QDIR.x;wz=QDIR.z}MV.set(wx,0,wz).normalize();let ty=Math.atan2(wx,wz);
     if(LOCK&&EN.alive&&speed<WALK*1.3){const to=EN.p.clone().sub(model.position);ty=Math.atan2(to.x,to.z)}
@@ -242,9 +255,9 @@ function loco(dt,lock){
   if(I.m<=.12&&!lock){MV.set(Math.sin(yaw),0,Math.cos(yaw))}}model.rotation.y=yaw;const px=model.position.x,pz=model.position.z;model.position.addScaledVector(MV,(falling&&!JP.on?Math.max(speed,2.2):speed)*dt*(1-THREE.MathUtils.clamp(slopeK*.55,-.12,.3))); /* en chute, l'élan l'éloigne du rebord */
   if(gH(model.position.x+MV.x*.2,model.position.z+MV.z*.2)-Math.max(GY,gH(px,pz),gH(model.position.x,model.position.z))>.3){model.position.x=px;model.position.z=pz;speed*=Math.exp(-12*dt)} // mur : on ne grimpe pas plus haut qu'une marche
   gw=lerp(gw,speed>.05?1:0,1-Math.exp(-8*dt));
-  const r=THREE.MathUtils.smoothstep(speed,WALK,$('vRun')),stride=lerp(CYC.walk.stride,CYC.run.stride,r);
-  phase+=speed/(2*stride)*Math.PI*2*dt*(falling?.3:1)*(1-.8*SK.w);
-  modeEl.textContent=JP.on?'saut':SK.ph===1?'dérapage':SK.ph===2?'demi-tour':speed<.05?"à l'arrêt":r<.5?'marche '+speed.toFixed(1)+' m/s':'course '+speed.toFixed(1)+' m/s';
+  const vc=Math.max(speed,AR.vs),r=THREE.MathUtils.smoothstep(vc,WALK,$('vRun')),stride=lerp(CYC.walk.stride,CYC.run.stride,r);
+  phase+=vc/(2*stride)*Math.PI*2*dt*(falling?.3:1)*(1-.8*SK.w);
+  modeEl.textContent=JP.on?'saut':SK.ph===1?'dérapage':SK.ph===2?'demi-tour':AR.ph?'arrêt':speed<.05?"à l'arrêt":r<.5?'marche '+speed.toFixed(1)+' m/s':'course '+speed.toFixed(1)+' m/s';
   return r;
 }
 // clés : 0 contact G · 1 descente · 2 passage · 3 montée · 4 contact D · 5 descente · 6 passage · 7 montée   (radians ; cuisse − = avant, genou + = plié, pied + = pointe en bas)
@@ -266,7 +279,7 @@ const stanceOf=(s,r)=>{const u=((U()+(s==='r'?.5:0))%1+1)%1;return u<lerp(CYC.wa
 function locoOwn(r){
   const g=gw,breathe=Math.sin(performance.now()/700)*.015*(1-g),P=phase;
   // buste : penché selon la vitesse + l'accélération, s'incline dans les virages
-  const lean=(lerp(CYC.walk.lean,CYC.run.lean,r)*g+THREE.MathUtils.clamp(acc*.05,-.15,.2))+breathe+slopeK*(slopeK>0?.38:.22);
+  const lean=(lerp(CYC.walk.lean,CYC.run.lean,r)*g+THREE.MathUtils.clamp(acc*.05,-.15,.2))+breathe+slopeK*(slopeK>0?.38:.22)+AR.s.x;
   const lag=cycB('py',U()-.07,r)*g,lag2=cycB('py',U()-.035,r)*g; // l'impact remonte le corps avec retard
   const tw=lerp(CYC.walk.tw,CYC.run.tw,r)*g,roll=lerp(CYC.walk.roll,CYC.run.roll,r)*g,S=Math.sin(P),Sl=Math.sin(P-.35);
   const PQ=qy(tw*S).multiply(qz(roll*S-THREE.MathUtils.clamp(yawRate*.06*speed/4,-.2,.2)));
@@ -548,7 +561,7 @@ const pen=(A,Bc)=>{const k=segSeg(A.a,A.b,Bc.a,Bc.b);return{p:A.r+Bc.r-k.d,n:k.c
 const arrowCap=()=>({a:arrow.localToWorld(v3(0,0,-1.3)),b:arrow.localToWorld(v3(0,0,1.2)),r:.04});
 const BODY=['spine_02','spine_01','pelvis','thigh_l','thigh_r'];
 // ---------- banc de test (?qa) : joue tout le moveset et mesure
-function qaReset(){EN.alive=false;EN.g.visible=false;EN.respawn=1e9;t=-1;atk=null;pending=false;pb=0;jy=0;vy=0;jumping=false;airW=0;speed=0;gw=0;phase=0;yaw=0;freeze=0;trauma=0;model.position.set(0,0,0);J={x:0,y:0};GY=0;GV=0;falling=false;slopeK=0;QDIR=null;DROP=0;TPW=0;LANDC=0;TD.l=TD.r=0;Object.assign(JP,{buf:-1,coy:0,ant:-1,on:false,hold:false,cr:0,w:0,y0:0});Object.assign(SK,{ph:0,t:0,w:0,w0:0,cr:0});for(const k of['l','r']){Object.assign(FL[k],{lock:false,w:0,c:1,g0:0});lastC[k]=1}for(const n in ARMQ)delete ARMQ[n]}
+function qaReset(){EN.alive=false;EN.g.visible=false;EN.respawn=1e9;t=-1;atk=null;pending=false;pb=0;jy=0;vy=0;jumping=false;airW=0;speed=0;gw=0;phase=0;yaw=0;freeze=0;trauma=0;model.position.set(0,0,0);J={x:0,y:0};GY=0;GV=0;falling=false;slopeK=0;QDIR=null;DROP=0;TPW=0;LANDC=0;TD.l=TD.r=0;Object.assign(JP,{buf:-1,coy:0,ant:-1,on:false,hold:false,cr:0,w:0,y0:0});Object.assign(SK,{ph:0,t:0,w:0,w0:0,cr:0});Object.assign(AR,{ph:0,t:0,v0:0,vs:0,s:{x:0,v:0}});for(const k of['l','r']){Object.assign(FL[k],{lock:false,w:0,c:1,g0:0});lastC[k]=1}for(const n in ARMQ)delete ARMQ[n]}
 const SCN={
  idle:[['wait',2]], marche:[['joy',0,-.5],['wait',3]], course:[['joy',0,-1],['wait',3]],
  transitions:[['joy',0,-.4],['wait',1.2],['joy',0,-1],['wait',1.2],['joy',0,-.4],['wait',1.2],['joy',0,0],['wait',1]],
@@ -563,6 +576,7 @@ const SCN={
  saut:[['jump'],['wait',1.6]], saut_court:[['jump'],['wait',.03],['rel'],['wait',1.4]], saut_course:[['joy',0,-1],['wait',1],['jump'],['wait',1.6]],
  saut_marche:[['joy',0,-.5],['wait',1],['jump'],['wait',1.6]], saut_rebond:[['jump'],['wait',.68],['jump'],['wait',1.6]], saut_marche_esc:[['tp',-10.5,-1.5],['go',0,1,.5],['wait',.6],['jump'],['wait',2]], saut_coyote:[['tp',-10.5,4],['go',1,0,.6],['wait',1.12],['jump'],['wait',2]],
  demitour_course:[['joy',0,-1],['wait',1.2],['joy',0,1],['wait',1.5]], demitour_marche:[['joy',0,-.5],['wait',1.2],['joy',0,.5],['wait',1.5]], demitour_lache:[['joy',0,-1],['wait',1.2],['joy',0,1],['wait',.1],['joy',0,0],['wait',1.2]], demitour_saut:[['joy',0,-1],['wait',1.2],['joy',0,1],['wait',.12],['jump'],['wait',1.6]], demitour_esc:[['tp',-10.5,-2.5],['go',0,1,1],['wait',1.1],['go',0,-1,1],['wait',1.5]],
+ arret_course:[['joy',0,-1],['wait',1.2],['joy',0,0],['wait',1.6]], arret_marche:[['joy',0,-.5],['wait',1.2],['joy',0,0],['wait',1.6]], arret_relance:[['joy',0,-1],['wait',1.2],['joy',0,0],['wait',.15],['joy',0,-1],['wait',1.2]], arret_saut:[['joy',0,-1],['wait',1.2],['joy',0,0],['wait',.1],['jump'],['wait',1.6]], arret_esc:[['tp',-10.5,-2.5],['go',0,1,1],['wait',1.1],['go',0,1,0],['wait',1.6]], arret_rampe:[['tp',-14.25,-2.5],['go',0,1,1],['wait',1.3],['go',0,1,0],['wait',1.6]],
  tete:[['head'],['wait',2.2]], tete_marche:[['joy',0,-.5],['wait',.8],['head'],['wait',2.2]], tete_course:[['joy',0,-1],['wait',1],['head'],['wait',2.4]]};
 function qaRun(){const out={},dt=1/60;
   for(const name in SCN){qaReset();for(let i=0;i<30;i++)update(dt);const R={},hit=(k,v,tt)=>{if(!(k in R))R[k]={max:0,at:0,n:0};if(v>R[k].max){R[k].max=+v.toFixed(3);R[k].at=+tt.toFixed(2)}if(v>0)R[k].n++};
@@ -686,6 +700,9 @@ const togglePause=()=>{paused=!paused;pz.textContent=paused?'▶':'❚❚';pz.cl
 pz.addEventListener('pointerdown',e=>{e.preventDefault();togglePause()});addEventListener('keydown',e=>{if(e.code==='KeyP'||e.code==='Escape')togglePause()});
 if(QA)window.QA={ready:false,run:()=>qaRun()};
 let NOLOCK=false;
+window.STOP_TEST=(joy)=>{qaReset();const dt=1/60;for(let i=0;i<20;i++)update(dt);J={x:0,y:joy};for(let i=0;i<90;i++)update(dt);
+  const v0=speed,p0=model.position.clone();J={x:0,y:0};let T=0,tStop=null,lean=[];for(let i=0;i<120;i++){update(dt);T+=dt;lean.push(+AR.s.x.toFixed(3));if(tStop===null&&speed<.05)tStop=T}
+  return{v0:+v0.toFixed(2),tStop:tStop&&+tStop.toFixed(2),dist:+model.position.distanceTo(p0).toFixed(2),leanMax:Math.max(...lean),leanMin:Math.min(...lean)}};
 window.CYCLE_TEST=(mode,lock)=>{qaReset();NOLOCK=!lock;const dt=1/60,joy=mode==='walk'?-.62:-1;for(let i=0;i<20;i++)update(dt);J={x:0,y:joy};
   for(let i=0;i<120;i++)update(dt); // mise en vitesse
   const out={speed:+speed.toFixed(2),r:+rLoco.toFixed(2)},F=[],z0=model.position.z;let prev={l:null,r:null},contacts={l:[],r:[]},slip=[],ground=0,both=0,air=0,N=180,bobs=[];
