@@ -20,7 +20,7 @@ details label{display:flex;flex-direction:column;font-size:11px;margin-top:6px}
 #lk.on{background:#ff4a3d}
 #pt{position:fixed;top:10px;left:10px;height:40px;padding:0 14px;border:0;border-radius:8px;background:#2a6bff;color:#fff;font:800 13px system-ui}
 .tg{position:fixed;top:10px;height:40px;padding:0 10px;border:1px solid #666;border-radius:8px;background:#0009;color:#bbb;font:800 11px system-ui}.tg.on{background:#d9a441;color:#1b1d1f;border-color:#d9a441}
-#tk{left:84px}#tc{left:180px}#tr{left:276px}
+#tk{left:84px}#tc{left:180px}#tr{left:276px}#ts{left:362px}
 #pp{position:fixed;bottom:8px;left:8px;right:8px;max-height:44vh;z-index:5;overflow:auto;background:#000d;border-radius:12px;padding:10px 12px;display:none;font-size:12px}
 #pp.on{display:block}.pph{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.pph button{background:#333;color:#fff;border:0;border-radius:6px;width:36px;height:32px}
 #pp h4{margin:10px 0 2px;font-size:12px;color:#9ec1ff}#pp label{display:grid;grid-template-columns:118px 1fr 44px;gap:6px;align-items:center}#pp input{width:100%}
@@ -32,7 +32,7 @@ details label{display:flex;flex-direction:column;font-size:11px;margin-top:6px}
 <div id="st">Chargement du modèle…</div>
 <div id="joy"><div id="knob"></div></div><div id="mode">à l'arrêt</div>
 <button id="lk">LOCK</button><button id="atk">ARME</button><button id="go">TÊTE</button><button id="pz" aria-label="Pause">❚❚</button>
-<button id="pt">PORT</button><button id="tk" class="tg on">KORRIGAN</button><button id="tc" class="tg">CAM LIBRE</button><button id="tr" class="tg">RELIEF</button>
+<button id="pt">PORT</button><button id="tk" class="tg on">KORRIGAN</button><button id="tc" class="tg">CAM LIBRE</button><button id="tr" class="tg">RELIEF</button><button id="ts" class="tg">SEIZ</button>
 <div id="pp"><div class="pph"><b>Port de la flèche</b><button id="ppx">✕</button></div><div id="ppc"></div>
 <div class="row"><button id="pr0">Réinitialiser</button><button id="pcp">Copier le port</button></div></div>
 <details><summary>Réglages</summary>
@@ -85,6 +85,37 @@ function gN(x,z){const e=.03,n=v3(gH(x-e,z)-gH(x+e,z),2*e,gH(x,z-e)-gH(x,z+e)).n
   const m=new THREE.Mesh(new THREE.PlaneGeometry(2,.5),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true}));m.rotation.x=-Math.PI/2;m.rotation.z=Math.PI;m.position.set(x,.01,z);S.add(m)};
   lab('ESCALIER',(ZN.esc[0]+ZN.esc[1])/2,-1.2);lab('RAMPE 20° / 30°',(ZN.ramp[0]+ZN.ramp[1])/2,-1.2);lab('ROCHERS',(ZN.roc[0]+ZN.roc[1])/2,-1.2);lab('DÉVERS',(ZN.dev[0]+ZN.dev[1])/2,-1.2)}
 let KNEEFIX=false,LANDC=0,GY=0,GV=0,falling=false,slopeK=0,QDIR=null;
+// ---------- rendu « Seiz Breur » : gravure sur bois / affiche 1925 — trois encres (papier, ocre, noir), contours épais, hachures rayonnantes
+let SEIZ=new URLSearchParams(location.search).has('seiz');
+const SZ={c:new THREE.WebGLRenderTarget(4,4),n:new THREE.WebGLRenderTarget(4,4,{depthTexture:new THREE.DepthTexture(4,4)}),nm:new THREE.MeshNormalMaterial()};
+SZ.q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:{tC:{value:null},tN:{value:null},tD:{value:null},res:{value:new THREE.Vector2()},near:{value:1},far:{value:300}},
+ vertexShader:`varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+ fragmentShader:`uniform sampler2D tC,tN,tD;uniform vec2 res;uniform float near,far;varying vec2 vU;
+  float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+  float lz(vec2 u){float z=texture2D(tD,u).x;return near*far/(far-z*(far-near));}
+  float lum(vec2 u){vec3 c=texture2D(tC,u).rgb;return pow(dot(c,vec3(.3,.59,.11)),1./2.2);}
+  float ink(vec2 u,float l){ /* 0 papier · 1 ocre · 2 noir, seuils un peu tremblés comme une gouge */
+    vec2 px=u*res;float w=(n2(px*.02)-.5)*.04;
+    vec2 c=vec2(.82,1.05)*res;float a=atan(px.y-c.y,px.x-c.x);float ray=step(.5,fract(a*18./6.2832+n2(px*.01)*.3)); /* rayons de soleil taillés */
+    float ring=step(.5,fract(length(px-c)/(res.y*.045)));
+    if(l<.11+w)return 2.;if(l<.18+w)return ray>.5?2.:1.;if(l<.25+w)return 1.;if(l<.31+w)return ring>.5?1.:0.;return 0.;}
+  void main(){vec2 e=1.8/res;float z=lz(vU);vec3 nn=texture2D(tN,vU).xyz;
+    float ed=0.;for(int i=0;i<4;i++){vec2 o=i==0?vec2(e.x,0):i==1?vec2(-e.x,0):i==2?vec2(0,e.y):vec2(0,-e.y);
+      ed+=length(texture2D(tN,vU+o).xyz-nn)*1.2+abs(lz(vU+o)-z)/max(z,1.)*28.;}
+    float sky=step(.9999,texture2D(tD,vU).x);
+    vec3 paper=vec3(.94,.88,.75),ocre=vec3(.90,.45,.13),noir=vec3(.12,.11,.10);
+    float k=ink(vU,lum(vU)),k2=ink(vU+vec2(.0025,-.0016),lum(vU+vec2(.0025,-.0016))); /* l'ocre est imprimé un peu décalé : défaut de calage */
+    vec3 col=paper;if(k2>.5&&k2<1.5)col=ocre;if(k>1.5)col=noir;
+    if(sky>.5){vec2 px=vU*res;col=paper;}
+    if(ed>.9&&sky<.5||(sky>.5&&texture2D(tD,vU+vec2(e.x,0)).x<.9999))col=noir;
+    vec2 px=gl_FragCoord.xy;col*=.93+.07*n2(px*.6);col=mix(col,paper,step(.996,h(floor(px/2.)))*(col==noir?0.:.6)); /* grain du papier, encre qui manque */
+    gl_FragColor=vec4(col,1.);}`,depthTest:false,depthWrite:false}));
+SZ.s=new THREE.Scene();SZ.s.add(SZ.q);SZ.oc=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+function draw(c){grid.visible=!SEIZ;if(!SEIZ){R.render(S,c);return}
+  const w=R.domElement.width,h=R.domElement.height;if(SZ.c.width!==w||SZ.c.height!==h){SZ.c.setSize(w,h);SZ.n.setSize(w,h)}
+  const bg=S.background,fg=S.fog;R.setRenderTarget(SZ.c);R.render(S,c);S.overrideMaterial=SZ.nm;S.background=null;S.fog=null;R.setRenderTarget(SZ.n);R.render(S,c);S.overrideMaterial=null;S.background=bg;S.fog=fg;R.setRenderTarget(null);
+  const U=SZ.q.material.uniforms;U.tC.value=SZ.c.texture;U.tN.value=SZ.n.texture;U.tD.value=SZ.n.depthTexture;U.res.value.set(w,h);U.near.value=c.near;U.far.value=c.far;R.render(SZ.s,SZ.oc)}
 function size(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener('resize',size);size();
 
 // ---------- modèle + squelette
@@ -557,6 +588,7 @@ const HB_={v:0};let STG=null;
 let KOR=true;
 document.getElementById('tk').onclick=e=>{KOR=!KOR;e.currentTarget.classList.toggle('on',KOR);if(KOR){EN.respawn=0;EN.alive=false}else{EN.alive=false;EN.g.visible=false;EN.respawn=1e9;LOCK=false}};
 document.getElementById('tc').onclick=e=>{CM.free=!CM.free;e.currentTarget.classList.toggle('on',CM.free)};
+document.getElementById('ts').onclick=e=>{SEIZ=!SEIZ;e.currentTarget.classList.toggle('on',SEIZ)};if(SEIZ)document.getElementById('ts').classList.add('on');
 document.getElementById('tr').onclick=e=>{const on=!e.currentTarget.classList.contains('on');e.currentTarget.classList.toggle('on',on); // téléporte devant les ateliers de relief, ou retour au départ
   const x=on?ZN.esc[0]-1.2:0,z=on?-3:0;model.position.set(x,0,z);GY=gH(x,z);GV=0;falling=false;yaw=0;model.rotation.y=0;CM.yaw=Math.PI;CM.idle=0;ctl.target.set(x,1+GY,z);for(const k of['l','r'])FL[k].lock=false};
 function camUpd(dt){const P=model.position,lk=LOCK&&EN.alive;CM.idle+=dt;
@@ -620,7 +652,7 @@ window.FEET=(mode,k)=>{SHEET(mode,k);const o={};for(const sd of['l','r']){const 
 window.SHEET=(mode,k,view)=>{const r=mode==='run'?1:0;EN.alive=false;EN.g.visible=false;t=-1;atk=null;pb=0;gw=1;rLoco=r;speed=r?$('vRun'):WALK;phase=k/8*2*Math.PI;model.position.set(0,0,0);yaw=0;model.rotation.y=0;
   for(const n in own)own[n].identity();locoOwn(r);applyPose();locoBob(r);model.updateMatrixWorld(true);computeCarry();if(!PI0)portInit();CP=PI0?portPose():null;if(CP){CARRY.G.copy(CP.G);CARRY.d.copy(CP.d)}holdWeapon(CARRY.G,CARRY.d,0,PI0?PORT.roll:0);carryHands();
   const A=R.domElement;if(view==='face')ORTHO.position.set(0,1,6);else ORTHO.position.set(6,1,0);ORTHO.lookAt(0,1,0);const asp=A.width/A.height;ORTHO.top=1.25;ORTHO.bottom=-1.15;ORTHO.left=-1.2*asp;ORTHO.right=1.2*asp;ORTHO.updateProjectionMatrix();R.render(S,ORTHO);return true};
-if(!QA)R.setAnimationLoop(()=>{const dt0=Math.min(clock.getDelta(),.05);if(paused){camUpd(0);R.render(S,cam);return}const dt=dt0;update(dt);
+if(!QA)R.setAnimationLoop(()=>{const dt0=Math.min(clock.getDelta(),.05);if(paused){camUpd(0);draw(cam);return}const dt=dt0;update(dt);
   if(model){camUpd(dt0);
     sun.position.set(model.position.x+3,6,model.position.z+4);sun.target.position.copy(model.position)}
   puffUpd(dt);sparkUpd(dt);
@@ -628,6 +660,6 @@ if(!QA)R.setAnimationLoop(()=>{const dt0=Math.min(clock.getDelta(),.05);if(pause
     dg.attributes.position.needsUpdate=true;dust.material.opacity=Math.max(0,1-dustT/1.2);ring.material.opacity=Math.max(0,.8-dustT/3);ring.scale.setScalar(1+dustT*2);if(dustT>3)dustT=-1}
   if(freeze<=0)trauma=Math.max(0,trauma-1.6*dt);fovK=Math.max(0,fovK-dt/.12);const sh=RM?0:trauma*trauma*$('shake')/.12,tt=performance.now()/1000*25;
   const ox=.3*sh*(Math.sin(tt*1.7)+.5*Math.sin(tt*3.1)),oy=.25*sh*(Math.sin(tt*2.3)+.5*Math.sin(tt*4.3)),rz=.006*sh*(Math.sin(tt*1.3)+.5*Math.sin(tt*2.9));
-  cam.fov=FOV*(1-.09*fovK);cam.updateProjectionMatrix();cam.position.x+=ox;cam.position.y+=oy;cam.rotation.z+=rz;R.render(S,cam);cam.position.x-=ox;cam.position.y-=oy;cam.rotation.z-=rz});
+  cam.fov=FOV*(1-.09*fovK);cam.updateProjectionMatrix();cam.position.x+=ox;cam.position.y+=oy;cam.rotation.z+=rz;draw(cam);cam.position.x-=ox;cam.position.y-=oy;cam.rotation.z-=rz});
 }
 </script></body></html>
