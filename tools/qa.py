@@ -1,13 +1,16 @@
+# Banc de test : lancer `python3 -m http.server 8765` à la racine du dépôt, puis `python3 tools/qa.py`
 import json,re,sys
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
-    b=p.chromium.launch(args=['--use-gl=swiftshader','--enable-unsafe-swiftshader'])
+    import os
+    ex='/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else None
+    b=p.chromium.launch(executable_path=ex,args=['--use-gl=swiftshader','--enable-unsafe-swiftshader'])
     pg=b.new_page();errs=[];pg.on('pageerror',lambda e: errs.append(str(e)))
     pg.goto('http://localhost:8765/web/index.html?qa');pg.wait_for_function('window.QA&&window.QA.ready',timeout=30000)
     r=pg.evaluate('QA.run()');b.close()
 if errs:print('ERREURS',errs)
 json.dump(r,open('qa_report.json','w'))
-cats=[('flèche','flèche→'),('bras','bras'),('sol','sous sol'),('genou','genou'),('saccade','saccade')]
+cats=[('flèche','flèche→'),('bras','bras'),('sol','sous sol'),('glisse','glisse'),('saccade','saccade')]
 print(f"{'scénario':14s}"+''.join(f"{c:>18s}" for c,_ in cats))
 for sc,ch in r.items():
     row=f"{sc:14s}"
