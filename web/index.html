@@ -243,6 +243,7 @@ function feet(plantW,heel){model.updateMatrixWorld(true);
     else if(airW<.5){const c=capW('foot_'+s),bot=Math.min(c.a.y,c.b.y)-c.r,lack=FB0[s]-bot;if(lack>.004||fw.y<ANK-.003){tg=fm.clone();tg.y=Math.max(fm.y+Math.max(0,lack),ANK)-model.position.y;w=1;heel=0}}
     if(tg)ikChain('thigh_'+s,'calf_'+s,'foot_'+s,'pelvis',model.localToWorld(tg),w,v3(0,0,1),qx(heel).multiply(RW['foot_'+s]))}}
 // ---------- combo à l'arme : fauche / coup vertical / estoc (startup, active, recovery)
+const lerpV=(a,b,k)=>a.clone().lerp(b,k),lerpN=(a,b,k)=>a.clone().lerp(b,k).normalize();
 const SHR=new THREE.Vector3();let HK2=0,ROLL=0;
 const POSE_PORT={"upperarm_l":[-57,-11,0],"lowerarm_l":[-36,-38,-51],"hand_l":[14,-52,34],"upperarm_r":[-83,-58,18],"lowerarm_r":[-18,8,113],"hand_r":[-44,45,-24]};
 const POSEQ={};for(const n in POSE_PORT){const e=POSE_PORT[n];POSEQ[n]=new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0]*Math.PI/180,e[1]*Math.PI/180,e[2]*Math.PI/180,'YXZ'))}
@@ -253,7 +254,7 @@ function computeCarry(){model.updateMatrixWorld(true);const W2M=v=>model.worldTo
   CARRY.d.copy(sh.clone().sub(pl).normalize());CARRY.G.copy(pl).addScaledVector(CARRY.d,.6);          // la hampe part de la paume gauche et repose sur l'épaule
   const proj=pl.clone().addScaledVector(CARRY.d,pr.clone().sub(pl).dot(CARRY.d));                     // main droite ramenée sur la hampe
   CARRY.wr=wr.add(proj.sub(pr));CARRY.qr=D.hand_r.clone().multiply(RW.hand_r)}
-const PORT_DEF={"yaw":-4,"pitch":11,"roll":-21,"c":0.02,"sx":0,"l":{"z":0.14,"th":21,"rx":-5,"ry":-11,"rz":6},"r":{"z":0.09,"th":52,"rx":-7,"ry":-14,"rz":0}};
+const PORT_DEF={"yaw":-4,"pitch":11,"roll":-21,"c":0.02,"sx":0.07,"ax":0,"l":{"z":0.14,"th":21,"rx":-5,"ry":-11,"rz":6},"r":{"z":0.09,"th":52,"rx":-7,"ry":-14,"rz":0}};
 const PORT=JSON.parse(JSON.stringify(PORT_DEF));let PI0=null;
 try{const sv=JSON.parse(localStorage.getItem('ankou_port2')||'null');if(sv)Object.assign(PORT,sv)}catch(e){}
 const arrowQm=z=>{const x=new THREE.Vector3().crossVectors(v3(0,1,0),z).normalize(),y=new THREE.Vector3().crossVectors(z,x);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z))};
@@ -265,15 +266,16 @@ function portInit(){ // capture des sockets à partir de ta pose (une fois)
     o[s]={z,rel:wr.sub(proj).add(fix).applyQuaternion(Qi),q:Qi.clone().multiply(D['hand_'+s].clone().multiply(RW['hand_'+s]))}}
   PI0=o;buildPortUI()}
 const shoulderTop=()=>model.worldToLocal(B.upperarm_r.getWorldPosition(new THREE.Vector3())).add(v3(-.05,.195,-.03));
-function portPose(){const P=PORT,o=PI0,h=new THREE.Vector3().crossVectors(v3(0,1,0),o.d0).normalize();
-  const d=o.d0.clone().applyAxisAngle(h,P.pitch*deg).applyAxisAngle(v3(0,1,0),P.yaw*deg).normalize();
-  const Qa=arrowQm(d).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0,0,1),P.roll*deg)),S=shoulderTop().add(v3(P.sx||0,0,0)),G=S.clone().addScaledVector(d,-(o.cZ+P.c));return{d,Qa,G}}
+function portPose(){const P=PORT,o=PI0,h=new THREE.Vector3().crossVectors(v3(0,1,0),o.d0).normalize(),run=rLoco*gw;
+  DYN.roll=7*run*Math.sin(phase);DYN.ax=.04*run*Math.sin(2*phase-.6);DYN.pitch=2.5*run*Math.sin(2*phase-1.1);
+  const d=o.d0.clone().applyAxisAngle(h,(P.pitch+DYN.pitch)*deg).applyAxisAngle(v3(0,1,0),P.yaw*deg).normalize();
+  const Qa=arrowQm(d).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0,0,1),(P.roll+DYN.roll)*deg)),S=shoulderTop().add(v3(P.sx||0,0,0)),G=S.clone().addScaledVector(d,-(o.cZ+P.c)+(P.ax||0)+DYN.ax);return{d,Qa,G}}
 function carryHands(){if(HK2>.3||t>=0||!PI0)return;const {Qa,G}=CP;
   for(const[s,sg]of[['l',1],['r',-1]]){const h=PORT[s],o=PI0[s],R=new THREE.Quaternion().setFromAxisAngle(v3(0,0,1),h.th*deg).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(h.rx*deg,h.ry*deg,h.rz*deg,'YXZ')));
-    const wl=v3(0,0,o.z+h.z).add(o.rel.clone().applyQuaternion(R)),wm=G.clone().add(wl.applyQuaternion(Qa)),qm=Qa.clone().multiply(R).multiply(o.q);
+    const wl=v3(0,0,o.z+h.z-(PORT.ax||0)-DYN.ax*.35).add(o.rel.clone().applyQuaternion(R)),wm=G.clone().add(wl.applyQuaternion(Qa)),qm=Qa.clone().multiply(R).multiply(o.q);
     armIK(s,sg,model.localToWorld(wm),1,qm)}}
-let CP=null;
-function buildPortUI(){const box=document.getElementById('ppc'),F=[['Flèche (pivot : épaule)',[['yaw','Lacet',-90,90,1],['pitch','Tangage',-90,90,1],['roll','Roulis (autour du manche)',-180,180,1],['c','Point d\'appui sur le manche',-.6,.6,.01],['sx','Sur l\'épaule : cou (+) ↔ bout (−)',-.2,.2,.01]]],
+let CP=null;const DYN={roll:0,ax:0,pitch:0};
+function buildPortUI(){const box=document.getElementById('ppc'),F=[['Flèche (pivot : épaule)',[['yaw','Lacet',-90,90,1],['pitch','Tangage',-90,90,1],['roll','Roulis (autour du manche)',-180,180,1],['c','Point d\'appui sur le manche',-.6,.6,.01],['sx','Sur l\'épaule : cou (+) ↔ bout (−)',-.2,.2,.01],['ax','Glisser dans son axe (prise haute ↔ basse)',-.5,.5,.01]]],
    ['Main gauche',[['l.z','Glisser sur le manche',-.8,.8,.01],['l.th','Tourner autour du manche',-180,180,1],['l.rx','Rotation X',-90,90,1],['l.ry','Rotation Y',-90,90,1],['l.rz','Rotation Z',-90,90,1]]],
    ['Main droite',[['r.z','Glisser sur le manche',-.8,.8,.01],['r.th','Tourner autour du manche',-180,180,1],['r.rx','Rotation X',-90,90,1],['r.ry','Rotation Y',-90,90,1],['r.rz','Rotation Z',-90,90,1]]]];
   const get=k=>k.includes('.')?PORT[k[0]][k.slice(2)]:PORT[k],put=(k,v)=>{if(k.includes('.'))PORT[k[0]][k.slice(2)]=v;else PORT[k]=v;try{localStorage.setItem('ankou_port2',JSON.stringify(PORT))}catch(e){}};
@@ -489,7 +491,7 @@ function update(dt){
   rLoco=r;locoOwn(r);for(const n in own)LO[n].copy(own[n]);
   pb=lerp(pb,t>=0?1:0,1-Math.exp(-(t>=0?14:5)*dt));
   if(t>=0&&strikePose(dt)){plantedWeapon();smoothArms(dt);return}
-  if(!(atk&&attackPose(dt,r))){applyPose();locoBob(r);feet(0,0);steps(r);computeCarry();if(!PI0&&t<0&&!atk)portInit();CP=PI0?portPose():null;if(CP){CARRY.G.copy(CP.G);CARRY.d.copy(CP.d)}holdWeapon(CARRY.G,CARRY.d,0,PI0?PORT.roll:0);carryHands()}
+  if(!(atk&&attackPose(dt,r))){applyPose();locoBob(r);feet(0,0);steps(r);computeCarry();if(!PI0&&t<0&&!atk)portInit();CP=PI0?portPose():null;if(CP){CARRY.G.copy(CP.G);CARRY.d.copy(CP.d)}holdWeapon(CARRY.G,CARRY.d,0,PI0?PORT.roll+DYN.roll:0);carryHands()}
   smoothArms(dt);}
 let blendT=0;const kick=()=>{blendT=.16};
 function smoothArms(dt){blendT=Math.max(0,blendT-dt);const k=1-Math.exp(-lerp(22,90,1-blendT/.16)*dt); // rattrapage qui accélère, jamais de cassure
