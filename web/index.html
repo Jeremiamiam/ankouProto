@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Ankou — coup de tête</title>
+<meta name="claude:search" content="Prototype 3D jouable d un personnage squelette en pierre. Un joystick le fait marcher puis courir avec transition, un bouton lui fait arracher sa tête et la frapper au sol avec poussière, hitstop et secousse. Réglages du timing dans un panneau repliable.">
+<style>
+html,body{margin:0;height:100%;background:#1b1d1f;color:#ddd;font:13px system-ui;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#st{position:fixed;top:10px;left:10px;background:#0008;padding:6px 10px;border-radius:6px}
+#joy{position:fixed;left:24px;bottom:28px;width:130px;height:130px;border-radius:50%;background:#ffffff14;border:2px solid #ffffff30}
+#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:#ffffff55}
+#go{position:fixed;right:24px;bottom:40px;width:104px;height:104px;border-radius:50%;border:0;background:#c33;color:#fff;font:800 15px system-ui;box-shadow:0 4px 0 #811}
+#go:active{transform:translateY(3px);box-shadow:0 1px 0 #811}
+details{position:fixed;top:8px;right:8px;background:#000a;padding:8px 10px;border-radius:8px;max-width:220px}
+summary{cursor:pointer;font-weight:700}
+details label{display:flex;flex-direction:column;font-size:11px;margin-top:6px}
+#mode{position:fixed;left:24px;bottom:166px;font-size:12px;opacity:.8}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<div id="st">Chargement du modèle…</div>
+<div id="joy"><div id="knob"></div></div><div id="mode">à l'arrêt</div>
+<button id="go">FRAPPE</button>
+<details><summary>Réglages</summary>
+<label>Marche → course (m/s) <input type="range" id="vRun" min="2.5" max="6" step=".1" value="4.2"></label>
+<label>Saisie <input type="range" id="tGrab" min=".1" max="1" step=".05" value=".35"></label>
+<label>Lever <input type="range" id="tLift" min=".2" max="1.5" step=".05" value=".6"></label>
+<label>Armé (pause) <input type="range" id="tHold" min="0" max="1" step=".05" value=".25"></label>
+<label>Frappe <input type="range" id="tSlam" min=".05" max=".5" step=".01" value=".14"></label>
+<label>Hitstop ms <input type="range" id="hit" min="0" max="300" step="10" value="110"></label>
+<label>Secousse <input type="range" id="shake" min="0" max=".3" step=".01" value=".12"></label>
+</details>
+<script>addEventListener('error',e=>{document.getElementById('st').textContent='Erreur : '+e.message})</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+{
+const $=id=>+document.getElementById(id).value, st=document.getElementById('st');
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x1b1d1f);S.fog=new THREE.Fog(0x1b1d1f,10,30);
+const cam=new THREE.PerspectiveCamera(45,1,.05,100);cam.position.set(3,2.6,5.5);
+const ctl=new OrbitControls(cam,R.domElement);ctl.target.set(0,1,0);ctl.enablePan=false;ctl.maxPolarAngle=1.45;ctl.update();
+S.add(new THREE.HemisphereLight(0xbfd0ff,0x30281e,1.2));
+const sun=new THREE.DirectionalLight(0xffeedd,2.2);sun.position.set(3,6,4);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-4,right:4,top:4,bottom:-4});S.add(sun,sun.target);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0x3a3d3a,roughness:1}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;S.add(ground);
+const grid=new THREE.GridHelper(200,100,0x555a55,0x464a46);grid.position.y=.003;S.add(grid);
+function size(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener('resize',size);size();
+
+// ---------- modèle + squelette
+const stone=new THREE.MeshStandardMaterial({color:0x8c8a84,roughness:.92});
+const B={},RW={},RP={},own={},D={};let ready=false,order=[],model,AW0;
+const v3=(x,y,z)=>new THREE.Vector3(x,y,z),lerp=THREE.MathUtils.lerp;
+const ax=(x,y,z,a)=>new THREE.Quaternion().setFromAxisAngle(v3(x,y,z),a),qx=a=>ax(1,0,0,a),qy=a=>ax(0,1,0,a),qz=a=>ax(0,0,1,a);
+fetch('ankou_rig.txt').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(b64=>{
+  const bin=atob(b64.trim()),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  new GLTFLoader().parse(u.buffer,'',g=>{
+    model=g.scene;model.traverse(o=>{if(o.isMesh){o.material=stone;o.castShadow=o.receiveShadow=true;o.frustumCulled=false}if(o.isBone)B[o.name]=o});
+    S.add(model);model.updateMatrixWorld(true);AW0=B.root.parent.getWorldQuaternion(new THREE.Quaternion());
+    B.root.traverse(b=>{if(b.isBone){order.push(b);RW[b.name]=b.getWorldQuaternion(new THREE.Quaternion());RP[b.name]=b.position.clone();own[b.name]=new THREE.Quaternion()}});
+    B.weapon_r.scale.setScalar(0); // arme retirée
+    st.remove();ready=true;
+  },e=>{st.textContent='Erreur modèle : '+e.message})}).catch(e=>{st.textContent='Erreur chargement : '+e.message});
+// pose : deltas dans l'espace du perso, composés le long de la chaîne
+function applyPose(){for(const b of order){const p=b.parent,pb=p.isBone,dp=pb?D[p.name]:new THREE.Quaternion();D[b.name]=dp.clone().multiply(own[b.name]);
+  const pw=pb?D[p.name].clone().multiply(RW[p.name]):AW0.clone();b.quaternion.copy(pw.invert().multiply(D[b.name].clone().multiply(RW[b.name])));b.position.copy(RP[b.name])}}
+const set=(n,q)=>own[n].copy(q);
+
+// ---------- entrées : joystick + clavier
+const joy=document.getElementById('joy'),knob=document.getElementById('knob'),modeEl=document.getElementById('mode');let J={x:0,y:0},jid=null;
+function jmove(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-65)/55,y=(e.clientY-r.top-65)/55;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}J={x,y};knob.style.left=40+x*55+'px';knob.style.top=40+y*55+'px'}
+joy.addEventListener('pointerdown',e=>{jid=e.pointerId;joy.setPointerCapture(jid);jmove(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===jid)jmove(e)});
+const jend=e=>{if(e.pointerId!==jid)return;jid=null;J={x:0,y:0};knob.style.left=knob.style.top='40px'};joy.addEventListener('pointerup',jend);joy.addEventListener('pointercancel',jend);
+const K={};addEventListener('keydown',e=>{K[e.code]=1;if(e.code==='Space'){e.preventDefault();strike()}});addEventListener('keyup',e=>{K[e.code]=0});
+function input(){let x=J.x,y=J.y;const kx=(K.KeyD||K.ArrowRight?1:0)-(K.KeyA||K.ArrowLeft?1:0),ky=(K.KeyS||K.ArrowDown?1:0)-(K.KeyW||K.ArrowUp?1:0);
+  if(kx||ky){const m=Math.hypot(kx,ky),s=K.ShiftLeft||K.ShiftRight?1:.6;x=kx/m*s;y=ky/m*s}return{x,y,m:Math.min(1,Math.hypot(x,y))}}
+
+// ---------- poussière, fissure, son
+const N=160,dg=new THREE.BufferGeometry(),dp=new Float32Array(N*3),dv=[];dg.setAttribute('position',new THREE.BufferAttribute(dp,3));
+const dust=new THREE.Points(dg,new THREE.PointsMaterial({color:0xb8ad98,size:.07,transparent:true,opacity:0}));dust.frustumCulled=false;S.add(dust);
+const ring=new THREE.Mesh(new THREE.RingGeometry(.2,.32,48),new THREE.MeshBasicMaterial({color:0x111111,transparent:true,opacity:0}));ring.rotation.x=-Math.PI/2;ring.position.y=.006;S.add(ring);
+let dustT=-1;
+function burst(p){dustT=0;ring.position.x=p.x;ring.position.z=p.z;for(let i=0;i<N;i++){const a=Math.random()*6.283,s=1+Math.random()*3;dp.set([p.x,.05,p.z],i*3);dv[i]=[Math.cos(a)*s,1+Math.random()*2.5,Math.sin(a)*s]}}
+let AC;function thump(){try{AC=AC||new AudioContext();const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(110,t);o.frequency.exponentialRampToValueAtTime(35,t+.25);g.gain.setValueAtTime(1,t);g.gain.exponentialRampToValueAtTime(.001,t+.4);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+.4);
+ const b=AC.createBuffer(1,AC.sampleRate*.3,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);const n=AC.createBufferSource(),ng=AC.createGain();ng.gain.value=.5;n.buffer=b;n.connect(ng).connect(AC.destination);n.start(t)}catch(e){}navigator.vibrate?.(60)}
+
+// ---------- locomotion (marche / course)
+let speed=0,gw=0,phase=0,yaw=0;const WALK=1.4;
+function loco(dt,lock){
+  const I=input();let target=0;
+  if(!lock&&I.m>.12)target=I.m<.75?WALK*I.m/.75:lerp(WALK,$('vRun'),(I.m-.75)/.25);
+  speed=lerp(speed,target,1-Math.exp(-(target>speed?4:7)*dt));
+  if(!lock&&I.m>.12){const az=Math.atan2(cam.position.x-ctl.target.x,cam.position.z-ctl.target.z);
+    const wx=I.x*Math.cos(az)+I.y*Math.sin(az),wz=-I.x*Math.sin(az)+I.y*Math.cos(az);const ty=Math.atan2(wx,wz);
+    let d=ty-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));yaw+=d*(1-Math.exp(-10*dt))}
+  model.rotation.y=yaw;model.position.x+=Math.sin(yaw)*speed*dt;model.position.z+=Math.cos(yaw)*speed*dt;
+  gw=lerp(gw,speed>.05?1:0,1-Math.exp(-8*dt));
+  const r=THREE.MathUtils.smoothstep(speed,WALK,$('vRun')),stride=lerp(.55,.95,r);
+  phase+=speed/(2*stride)*Math.PI*2*dt;
+  modeEl.textContent=speed<.05?"à l'arrêt":r<.5?'marche '+speed.toFixed(1)+' m/s':'course '+speed.toFixed(1)+' m/s';
+  return r;
+}
+function locoPose(r){
+  const g=gw,breathe=Math.sin(performance.now()/700)*.015*(1-g);
+  set('spine_01',qx(lerp(.04,.28,r)*g+breathe));set('pelvis',qy(.09*Math.sin(phase)*g));set('spine_02',qy(-.12*Math.sin(phase)*g));
+  for(const[s,off,sg]of[['l',0,-1],['r',Math.PI,1]]){const p=phase+off,th=-lerp(.42,.8,r)*Math.sin(p)*g,kn=(lerp(.35,1.25,r)*Math.max(0,Math.cos(p))+.08)*g;
+    set('thigh_'+s,qx(th));set('calf_'+s,qx(kn));set('foot_'+s,qx(-(th+kn)*.7));
+    set('upperarm_'+s,qx(lerp(.3,.85,r)*Math.sin(p)*g).multiply(qz(sg*lerp(.15,.3,r)*g)));set('lowerarm_'+s,qx(-lerp(.15,1.1,r)*g))}
+  applyPose();
+  const bob=g*lerp(.02,.07,r)*(.5-.5*Math.cos(2*phase));
+  const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert();B.pelvis.position.copy(RP.pelvis).add(v3(0,-bob,0).applyQuaternion(rq));
+}
+
+// ---------- coup de tête
+const ease={io:t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,in3:t=>t*t*t,out:t=>1-(1-t)*(1-t)};
+let t=-1,pending=false,freeze=0,shakeT=0,impacted=false;
+function strike(){if(ready&&t<0)pending=true}
+document.getElementById('go').addEventListener('pointerdown',e=>{e.preventDefault();strike()});
+const H_UP=v3(0,2.25,-.05),H_BACK=v3(0,2.35,-.4),H_GND=v3(0,.28,.75),NECK=new THREE.Vector3(),tmp=new THREE.Vector3();
+function strikePose(dt){
+  t+=dt;const P={g:$('tGrab'),l:$('tLift'),h:$('tHold'),s:$('tSlam'),rec:.9};let a=t;
+  let hp=null,hr=0,w=1,lean=0,crouch=0,tw=0;
+  if(a<P.g){const e=ease.io(a/P.g);w=e;lean=.05*e}
+  else if((a-=P.g)<P.l){const e=ease.io(a/P.l);tw=e;hp=H_UP;hr=-.3*e;lean=lerp(.05,-.1,e)}
+  else if((a-=P.l)<P.h){const e=ease.out(a/Math.max(P.h,1e-3));tw=1;hp=H_UP.clone().lerp(H_BACK,e);hr=lerp(-.3,-.7,e);lean=lerp(-.1,-.25,e)}
+  else if((a-=P.h)<P.s){const e=ease.in3(a/P.s);tw=1;hp=H_BACK.clone().lerp(H_GND,e);hp.y+=Math.sin(e*Math.PI)*.35;hr=lerp(-.7,1.6,e);lean=lerp(-.25,.75,e);crouch=e}
+  else if((a-=P.s)<.35){tw=1;hp=H_GND;hr=1.6;lean=.75;crouch=1;if(!impacted){impacted=true;freeze=$('hit')/1000;shakeT=.35;burst(model.localToWorld(H_GND.clone()));thump()}}
+  else if((a-=.35)<P.rec){const e=ease.io(a/P.rec);tw=1-e;hp=H_GND;hr=lerp(1.6,0,e);lean=lerp(.75,0,e);crouch=1-e;w=1-ease.in3(e)}
+  else{t=-1;return false}
+  const M=model.quaternion,Mi=M.clone().invert();
+  set('spine_01',qx(lean*.5));set('spine_02',qx(lean*.5));set('head',qx(hr));
+  for(const s of['l','r']){set('thigh_'+s,qx(-.55*crouch));set('calf_'+s,qx(1.0*crouch));set('foot_'+s,qx(-.45*crouch))}
+  const place=()=>{applyPose();const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert();B.pelvis.position.copy(RP.pelvis).add(v3(0,-.18*crouch,0).applyQuaternion(rq));
+    model.updateMatrixWorld(true);NECK.copy(RP.head);B.head.parent.localToWorld(NECK);
+    const target=hp?NECK.clone().lerp(model.localToWorld(hp.clone()),tw):NECK.clone();B.head.position.copy(B.head.parent.worldToLocal(target));B.head.updateMatrixWorld(true)};
+  place();
+  const c=B.head.getWorldPosition(tmp).add(v3(0,.2,0).applyQuaternion(M.clone().multiply(qx(hr))));
+  const Ds=D.spine_02.clone().invert();
+  for(const s of['l','r']){const sh=B['upperarm_'+s].getWorldPosition(new THREE.Vector3()),d=c.clone().sub(sh).applyQuaternion(Mi).applyQuaternion(Ds);
+    const a2=Math.atan2(-d.z,-d.y),sg=s==='l'?-1:1;set('upperarm_'+s,qx(a2*w).multiply(qz(sg*.47*w)));set('lowerarm_'+s,qx(-.25*w))}
+  place();return true;
+}
+
+// ---------- boucle
+function update(dt){
+  if(!ready)return;
+  if(freeze>0){freeze-=dt;return}
+  const r=loco(dt,pending||t>=0);
+  if(pending&&gw<.08&&speed<.1){pending=false;t=0;impacted=false}
+  for(const n in own)own[n].identity();
+  if(t>=0&&strikePose(dt))return;
+  locoPose(r);
+}
+const clock=new THREE.Clock(),prev=new THREE.Vector3();
+R.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);update(dt);
+  if(model){const tg=v3(model.position.x,1,model.position.z),dl=tg.clone().sub(ctl.target);cam.position.add(dl);ctl.target.copy(tg);ctl.update();
+    sun.position.set(model.position.x+3,6,model.position.z+4);sun.target.position.copy(model.position)}
+  if(dustT>=0){dustT+=dt;for(let i=0;i<N;i++){const v=dv[i];v[1]-=9*dt;dp[i*3]+=v[0]*dt;dp[i*3+1]=Math.max(.02,dp[i*3+1]+v[1]*dt);dp[i*3+2]+=v[2]*dt;v[0]*=.94;v[2]*=.94}
+    dg.attributes.position.needsUpdate=true;dust.material.opacity=Math.max(0,1-dustT/1.2);ring.material.opacity=Math.max(0,.8-dustT/3);ring.scale.setScalar(1+dustT*2);if(dustT>3)dustT=-1}
+  let o=0;if(shakeT>0&&freeze<=0){shakeT-=dt;o=$('shake')*(shakeT/.35)}
+  const ox=(Math.random()-.5)*o,oy=(Math.random()-.5)*o;cam.position.x+=ox;cam.position.y+=oy;R.render(S,cam);cam.position.x-=ox;cam.position.y-=oy});
+}
+</script></body></html>
