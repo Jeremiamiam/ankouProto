@@ -276,6 +276,13 @@ tete_course                   ok      2.7cm@2.83                 ok             
 Banc vert sur marche, course, virages, escalier (montée/descente), rampe 20°/30°, rochers, dévers, chute, mur. Restes connus : à-coup en course dans la descente d'escalier (≈43), la flèche n'a pas de collision avec le décor, attaques non adaptées au relief.
 
 ## Pistes (backlog moveset)
+**PRIORITÉ (demande de Jérémy, 18/12 9 h) — interactions de base, une par séance, dans cet ordre :**
+1. **Système d'interaction commun** : bouton tactile contextuel ACTION (+ touche E) qui n'apparaît que près d'un objet et face à lui ; repère discret au-dessus de l'objet ; « aimantation » (le perso glisse et pivote vers la bonne place en ≈ 0,2 s, façon Zelda / Dark Souls) ; entrées bloquées pendant l'animation, mais annulable au début. Objets de test placés près du départ (pas dans la zone de relief).
+2. **Porte à ouvrir** : lourde porte de bois dans un encadrement de granit ; il la pousse de la main libre (la flèche passe sur l'épaule à une main, état `CS.side` existant) ; la porte pivote avec inertie et rebond en butée, grincement et poussière ; collision de la porte fermée.
+3. **Ramasser au sol** : petit objet (pierre, crâne…) ; il plie les genoux (bassin qui descend, pieds plantés via le système de relief), buste penché, main tendue (IK) vers l'objet, saisie, remontée lourde ; la flèche reste à l'épaule tenue d'une main ou est plantée au sol (état repos existant) le temps du geste.
+4. **Ramasser à hauteur du corps** : objet sur un muret ou une table (≈ 1 m) ; il tend le bras sans plier les genoux, buste légèrement penché, saisie, ramène l'objet contre lui.
+Pour chacun : scénarios de banc (approche, interaction, annulation, depuis la course) et capture.
+
 - Virage serré qui penche (à pleine course, sans aller jusqu'au dérapage)
 - Départ (impulsion) dédié : premier pas qui pousse, buste en avant (l'arrêt est fait)
 - Arrêt : la pose du pied planté reste celle du cycle (à 0,38 s la jambe arrière est encore en l'air) ; essayer une vraie pose « pied de tête planté devant, jambe arrière qui ramène » et un pas de rattrapage si le pied libre est loin
