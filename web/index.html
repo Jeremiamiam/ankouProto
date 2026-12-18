@@ -225,7 +225,7 @@ function feet(plantW,heel){model.updateMatrixWorld(true);
 // ---------- combo à l'arme : fauche / coup vertical / estoc (startup, active, recovery)
 const lerpV=(a,b,k)=>a.clone().lerp(b,k),lerpN=(a,b,k)=>a.clone().lerp(b,k).normalize(),deg=Math.PI/180;
 let atk=null,pb=0,PLW={p:new THREE.Vector3(),d:v3(0,-1,0)},HELD={p:new THREE.Vector3(),d:v3(0,1,0)};
-function carryGD(r){const G=v3(lerp(-.02,0,r)+.03*Math.sin(phase)*gw,lerp(1.02,.98,r)+bobY(r)*.5,lerp(.34,.42,r)),d=v3(lerp(.45,.15,r),lerp(.85,.3,r),lerp(.25,.95,r)).normalize();return{G,d}}
+function carryGD(r){const G=v3(lerp(.05,0,r)+.03*Math.sin(phase)*gw,lerp(1.08,1.0,r)+bobY(r)*.5,lerp(.36,.42,r)),d=v3(lerp(.72,.15,r),lerp(.52,.2,r),lerp(.45,.97,r)).normalize();return{G,d}}
 const seg=(t,A)=>t<A.s?[0,t/A.s]:t<A.s+A.a?[1,(t-A.s)/A.a]:[2,Math.min(1,(t-A.s-A.a)/A.r)];
 const ATK=[
  {n:'fauche',s:.16,a:.1,r:.34,hit:.5,f(i,u,C){let ph,tw,cr;if(i===0){const e=ease.out(u);ph=lerp(-30,-120,e);tw=lerp(0,-.6,e);cr=.2*e}else if(i===1){const e=ease.io(u);ph=lerp(-120,100,e);tw=lerp(-.6,.7,e);cr=.3}else{ph=100;tw=.7;cr=.3}
@@ -253,7 +253,13 @@ function holdWeapon(G,d){
   const Gw=model.localToWorld(G.clone()),dw=d.clone().normalize().applyQuaternion(model.quaternion);HELD.p.copy(Gw);HELD.d.copy(dw);
   if(pb>.001){Gw.lerp(PLW.p,pb);dw.lerp(PLW.d,pb).normalize()}
   arrow.position.copy(Gw);arrow.quaternion.setFromUnitVectors(v3(0,0,1),dw);
-  for(const[s,sg,off]of[['l',1,.2],['r',-1,-.3]])ikChain('upperarm_'+s,'lowerarm_'+s,'hand_'+s,'spine_02',Gw.clone().addScaledVector(dw,off),1,v3(sg*.7,-.7,-.1).normalize())}
+  const dm=dw.clone().applyQuaternion(model.quaternion.clone().invert());
+  for(const[s,sg,off]of[['l',1,.2],['r',-1,-.32]]){
+    let f=v3(0,-.35,1);f.sub(dm.clone().multiplyScalar(f.dot(dm))).normalize(); // doigts : vers l'avant-bas, perpendiculaires à la hampe
+    const palm=new THREE.Vector3().crossVectors(dm,f).multiplyScalar(-sg);
+    const endQ=basisQ(f,palm).multiply(HB[s]).multiply(RW['hand_'+s]);
+    const wrist=Gw.clone().addScaledVector(dw,off).addScaledVector(f.clone().applyQuaternion(model.quaternion),-.08);
+    ikChain('upperarm_'+s,'lowerarm_'+s,'hand_'+s,'spine_02',wrist,1,v3(sg*.7,-.7,-.1).normalize(),endQ)}}
 function plantedWeapon(){const p=HELD.p.clone().lerp(PLW.p,pb),d=HELD.d.clone().lerp(PLW.d,pb).normalize();arrow.position.copy(p);arrow.quaternion.setFromUnitVectors(v3(0,0,1),d)}
 function swish(){try{AC=AC||new AudioContext();const t=AC.currentTime,b=AC.createBuffer(1,AC.sampleRate*.22,AC.sampleRate),dd=b.getChannelData(0);for(let i=0;i<dd.length;i++)dd[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/dd.length);
   const n=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();f.type='bandpass';f.Q.value=2;f.frequency.setValueAtTime(400*vr(),t);f.frequency.exponentialRampToValueAtTime(1800,t+.18);g.gain.value=.35;n.buffer=b;n.connect(f).connect(g).connect(AC.destination);n.start(t)}catch(e){}}
