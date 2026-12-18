@@ -42,12 +42,12 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const $=id=>+document.getElementById(id).value, st=document.getElementById('st');
 const v3=(x,y,z)=>new THREE.Vector3(x,y,z),lerp=THREE.MathUtils.lerp;
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
-const S=new THREE.Scene();S.background=new THREE.Color(0x1b1d1f);S.fog=new THREE.Fog(0x1b1d1f,28,70);
+const S=new THREE.Scene();S.background=new THREE.Color(0x1b1d1f);S.fog=new THREE.Fog(0x1b1d1f,48,120);
 const cam=new THREE.PerspectiveCamera(7,1,1,300);cam.position.set(0,9,-21);const FOV=7; // ≈ 200 mm : presque orthographique
-const ctl={target:v3(0,1,0)};const CM={yaw:Math.PI,pitch:.48,dist:34,drag:null,idle:9};
+const ctl={target:v3(0,1,0)};const CM={yaw:Math.PI,pitch:.5,dist:56,drag:null,idle:9};
 R.domElement.addEventListener('pointerdown',e=>{CM.drag={x:e.clientX,y:e.clientY,id:e.pointerId};R.domElement.setPointerCapture(e.pointerId)});
 R.domElement.addEventListener('pointermove',e=>{if(!CM.drag||e.pointerId!==CM.drag.id)return;CM.yaw-=(e.clientX-CM.drag.x)*.008;CM.pitch=THREE.MathUtils.clamp(CM.pitch+(e.clientY-CM.drag.y)*.005,.12,1.1);CM.drag.x=e.clientX;CM.drag.y=e.clientY;CM.idle=0});
-R.domElement.addEventListener('pointerup',()=>{CM.drag=null});addEventListener('wheel',e=>{CM.dist=THREE.MathUtils.clamp(CM.dist*(1+e.deltaY*.001),10,40)});
+R.domElement.addEventListener('pointerup',()=>{CM.drag=null});addEventListener('wheel',e=>{CM.dist=THREE.MathUtils.clamp(CM.dist*(1+e.deltaY*.001),20,90)});
 S.add(new THREE.HemisphereLight(0xbfd0ff,0x30281e,1.2));
 const sun=new THREE.DirectionalLight(0xffeedd,2.2);sun.position.set(3,6,4);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-4,right:4,top:4,bottom:-4});S.add(sun,sun.target);
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0x3a3d3a,roughness:1}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;S.add(ground);
@@ -232,7 +232,7 @@ function feet(plantW,heel){model.updateMatrixWorld(true);
 const SHR=new THREE.Vector3();let HK2=0;const lerpV=(a,b,k)=>a.clone().lerp(b,k),lerpN=(a,b,k)=>a.clone().lerp(b,k).normalize(),deg=Math.PI/180;
 let PAC=null,LASTP=null,atk=null,pb=0,PLW={p:new THREE.Vector3(),d:v3(0,-1,0)},HELD={p:new THREE.Vector3(),d:v3(0,1,0)};
 function carryGD(r){const sw=Math.sin(phase)*gw,d=v3(-.12-.04*sw,lerp(.5,.42,r)-.05*Math.sin(2*phase)*gw,-1).normalize(); // pointe vers l'arrière-haut, au-dessus de l'épaule
-  const S=SHR.clone().add(v3(-.02,.2+bobY(r)*.6,-.02)),H=S.clone().addScaledVector(d,-.5);return{G:H.clone().addScaledVector(d,.7),d}}
+  const S=SHR.clone().add(v3(-.1,.17+bobY(r)*.6,-.02)),H=S.clone().addScaledVector(d,-.5);return{G:H.clone().addScaledVector(d,.7),d}}
 const seg=(t,A)=>t<A.s?[0,t/A.s]:t<A.s+A.a?[1,(t-A.s)/A.a]:[2,Math.min(1,(t-A.s-A.a)/A.r)];
 // 3 fauches alternées puis une 4e en arc diagonal (au-dessus de l'épaule droite → bas devant à gauche, loin de la tête)
 function fauche(side,spd){return{n:'fauche',s:.15/spd,a:.1/spd,r:.32,f(i,u,C){const S=side;let ph,tw,cr;
@@ -268,17 +268,17 @@ function attackPose(dt,r){
 function holdWeapon(G,d,k2=0){HK2=k2;
   model.updateMatrixWorld(true);
   const Gw=model.localToWorld(G.clone()),dw=d.clone().normalize().applyQuaternion(model.quaternion);
-  arrow.quaternion.setFromUnitVectors(v3(0,0,1),dw);
+  arrow.quaternion.copy(arrowQ(dw));
   HELD.p.copy(Gw);HELD.d.copy(dw);
   if(pb>.001){Gw.lerp(PLW.p,pb);dw.lerp(PLW.d,pb).normalize()}
-  arrow.quaternion.setFromUnitVectors(v3(0,0,1),dw);
+  arrow.quaternion.copy(arrowQ(dw));
   // résolution alternée : flèche hors du corps et du sol, puis mains, puis bras hors du torse (la prise s'écarte)
-  for(let it=0;it<5;it++){pushArrow(Gw);gripArms(Gw,dw);model.updateMatrixWorld(true);let worst=null;
+  for(let it=0;it<(HK2>.3?5:0);it++){pushArrow(Gw);gripArms(Gw,dw);model.updateMatrixWorld(true);let worst=null;
     for(const s of['l','r'])for(const n of['spine_02','spine_01','pelvis'])for(const[a,f]of[['lowerarm_'+s,0],['upperarm_'+s,.45]]){const q=pen(capW(a,f),capW(n));if(q.p>0&&(!worst||q.p>worst.p))worst=q}
     if(!worst)return;Gw.addScaledVector(worst.n,worst.p*1.1)}
   pushArrow(Gw);gripArms(Gw,dw)}
 function pushArrow(Gw){for(let it=0;it<5;it++){arrow.position.copy(Gw);arrow.updateMatrixWorld(true);let moved=false;
-    for(const n of(t<0?BODY.concat('head'):BODY)){if(n==='spine_02'&&HK2<.5)continue;const q=pen(arrowCap(),capW(n));if(q.p>-.015){Gw.addScaledVector(q.n,q.p+.015);moved=true}}
+    for(const n of(t<0&&HK2>.3?BODY.concat('head'):BODY)){if(n==='spine_02'&&HK2<.5)continue;const q=pen(arrowCap(),capW(n));if(q.p>-.015){Gw.addScaledVector(q.n,q.p+.015);moved=true}}
     const AC=arrowCap(),low=Math.min(AC.a.y,AC.b.y)-AC.r,allow=(atk&&atk.id===3)||pb>.3?-.06:.02;if(low<allow){Gw.y+=allow-low;moved=true}if(!moved)break}
   arrow.position.copy(Gw);arrow.updateMatrixWorld(true)}
 function gripArms(Gw,dw){
@@ -287,7 +287,9 @@ function gripArms(Gw,dw){
     const w=1;                                                      // port lourd à deux mains
     const off=s==='l'?lerp(-1.0,.2,HK2):lerp(-.55,-.32,HK2);       // droite près de l'épaule, gauche plus loin devant ; elles glissent pour frapper
     const C=G0.clone().addScaledVector(dm,off),sh=model.worldToLocal(B['upperarm_'+s].getWorldPosition(new THREE.Vector3()));
-    let P=sh.clone().sub(C);P.sub(dm.clone().multiplyScalar(P.dot(dm))).normalize().negate(); // du bras vers la hampe
+    let Pa=sh.clone().sub(C);Pa.sub(dm.clone().multiplyScalar(Pa.dot(dm))).normalize().negate();     // coup : paume du côté du bras
+    const yA=v3(0,1,0).applyQuaternion(arrow.quaternion).applyQuaternion(Mi),Pc=yA.clone().applyAxisAngle(dm,s==='l'?.35:-.25); // port : paume sous la hampe
+    let P=Pc.clone().lerp(Pa,HK2);P.sub(dm.clone().multiplyScalar(P.dot(dm))).normalize();
     const H=HAND[s],tt=dm.clone(),nn=P.clone().multiplyScalar(H.palm),ff=new THREE.Vector3().crossVectors(tt,nn).normalize();
     const Rq=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ff,tt,nn).multiply(H.B0.clone().invert()));
     const wristM=C.clone().addScaledVector(P,-.07).addScaledVector(ff,-.07);
@@ -301,7 +303,9 @@ function armIK(s,sg,wrist,w,endQ){const u=B['upperarm_'+s],l=B['lowerarm_'+s],h=
   if(bp>=0)for(const P of POLES){const pole=v3(sg*P[0],P[1],P[2]).normalize(),m=tryPole(pole);if(m<bp-.005){bp=m;best=pole}if(m<.01)break}
   PSM[s]=PSM[s]?PSM[s].lerp(best,.12).normalize():best.clone(); // le coude glisse vers la bonne solution au lieu de sauter
   tryPole(PSM[s])}
-function plantedWeapon(){const p=HELD.p.clone().lerp(PLW.p,pb),d=HELD.d.clone().lerp(PLW.d,pb).normalize();arrow.quaternion.setFromUnitVectors(v3(0,0,1),d);model.updateMatrixWorld(true);
+function arrowQ(z){z=z.clone().normalize();let up=v3(0,1,0);if(Math.abs(z.y)>.95)up=v3(Math.sin(yaw),0,Math.cos(yaw));const x=new THREE.Vector3().crossVectors(up,z).normalize(),y=new THREE.Vector3().crossVectors(z,x);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z))}
+function plantedWeapon(){const p=HELD.p.clone().lerp(PLW.p,pb),d=HELD.d.clone().lerp(PLW.d,pb).normalize();arrow.quaternion.copy(arrowQ(d));model.updateMatrixWorld(true);
   for(let it=0;it<4;it++){arrow.position.copy(p);arrow.updateMatrixWorld(true);let mv=false;for(const n of BODY){const q=pen(arrowCap(),capW(n));if(q.p>-.015){p.addScaledVector(q.n,q.p+.015);mv=true}}if(!mv)break}
   arrow.position.copy(p);arrow.updateMatrixWorld(true)}
 function swish(){try{AC=AC||new AudioContext();const t=AC.currentTime,b=AC.createBuffer(1,AC.sampleRate*.22,AC.sampleRate),dd=b.getChannelData(0);for(let i=0;i<dd.length;i++)dd[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/dd.length);
