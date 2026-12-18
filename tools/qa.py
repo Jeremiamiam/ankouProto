@@ -20,3 +20,5 @@ for sc,ch in r.items():
         k,v=max(vs,key=lambda kv:kv[1]['max']);u={'saccade':'','recule':'m/s','avance cam':'m','à-coup cam':'','cadre':''}.get(c,'cm');val=v['max'] if c in('saccade','recule','avance cam','à-coup cam','cadre') else v['max']*100
         row+=f"{val:>9.1f}{u:2s}@{v['at']:<5}"
     print(row)
+ic={sc:int(ch['contacts objet']['max']) if 'contacts objet' in ch else 0 for sc,ch in r.items() if sc.startswith('inter')}
+if ic:print('interactions menées au bout :',', '.join(f'{k} {v}' for k,v in ic.items()))

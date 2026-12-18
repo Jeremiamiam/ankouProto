@@ -9,6 +9,88 @@ Chaque séance de polish ajoute une entrée en haut : date, recherche faite (ave
 - Granit : lourd, inertie, impacts au sol. Course nerveuse façon Mario.
 - **Focus SOCLE uniquement** (demande de Jérémy, 18/12 9 h) : pas de mécaniques spéciales (tête détachable, flèche-outil, eau, blocs, sols fragiles…) tant qu'il ne l'a pas demandé. Ordre : interactions de base, puis socle ci-dessous, puis corrections.
 
+## 18/12/2026, 9 h 40 — Système d'interaction commun (bouton ACTION, repère, aimantation)
+
+**Recherche** — sujet : le n° 1 du backlog prioritaire, l'interaction contextuelle (sélection de l'objet, invite, alignement du perso).
+- Lyra (échantillon officiel Unreal) : l'objet est **repéré à 5 m** (balayage en sphère) mais **activable à 2 m**, en regardant devant soi ; balayages toutes les **0,1 s** ; un seul objet actif, le premier devant le joueur. [LyraStarterGame Interactions (X157)](https://x157.github.io/UE5/LyraStarterGame/Interactions) · [Doc Epic](https://dev.epicgames.com/documentation/unreal-engine/lyra-sample-game-interaction-system-in-unreal-engine)
+- Unreal Motion Warping : on ne place pas le perso d'un coup, on **déforme son déplacement** pendant une fenêtre (« warp window ») qui commence avec l'animation et finit au contact ; translation et rotation réglables séparément, rotation « face à la cible » ; la rotation peut finir avant la translation (multiplicateur 0,5 = à mi-fenêtre). [Motion Warping](https://dev.epicgames.com/documentation/unreal-engine/motion-warping-in-unreal-engine)
+- Roblox ProximityPrompt : invite = nom de l'objet + verbe + touche ; par défaut il faut une ligne de vue dégagée ; un seul objet affiché quand plusieurs sont proches. [Proximity prompts](https://create.roblox.com/docs/ui/proximity-prompts)
+- Sélection quand plusieurs objets sont proches : ordre stable, **direction d'abord, distance ensuite**, réévalué en continu, sinon l'invite saute d'un objet à l'autre. [Bugnet](https://bugnet.io/blog/how-to-fix-interaction-prompt-showing-for-wrong-object)
+- Ocarina of Time (de mémoire, non revérifié ici) : le bouton A affiche le **verbe** du moment (« Ouvrir », « Prendre », « Parler ») — l'invite dit ce qui va se passer, pas seulement « Action ». [Iwata Asks OoT 3D](https://iwataasks.nintendo.com/interviews/3ds/zelda-ocarina-of-time/1/1)
+- Peu de chiffres publiés sur le repérage ; les valeurs ci-dessous sont réglées à l'échelle du perso (≈ 2 m de haut, marche 1,2 m/s).
+
+**Changé** (`web/index.html`, `tools/qa.py`)
+- **Deux objets de test** entre le départ et le relief (à gauche, devant) : une pierre au sol (« Ramasser ») et un crâne posé sur une stèle de 1 m (« Prendre »). La stèle a une collision ronde.
+- **Repérage** : objet à ≤ 1,7 m de son bord **et** ≤ 55° devant le corps ; gardé jusqu'à 2,05 m / 70° (hystérésis, pas de clignotement) ; score distance + 1,2 × (1 − cos angle) pour départager. Pas de repérage en l'air, en attaque, pendant un dérapage.
+- **Repère** : losange ocre au-dessus de l'objet, apparaît en 0,18 s avec dépassement (easeOutBack), disparaît en 0,12 s, flotte à 1 Hz et tourne. **Bouton ACTION** (+ touche **E**) : pilule au-dessus de SAUT, qui n'apparaît qu'avec un objet repéré et affiche le **verbe** de l'objet.
+- **Aimantation** (motion warping maison) : 0,22 s, le perso glisse vers sa place et se tourne vers l'objet. Courbe d'Hermite qui **part de la vitesse du corps** (pas de cassure si on arrive en courant) et arrive à 0 ; vitesse de départ plafonnée pour que la courbe ne dépasse jamais (critère Fritsch-Carlson) : pas de recul. La place garde le côté d'où l'on arrive ; si on est déjà plus près que la place, on ne recule pas.
+- **Geste provisoire** (0,75 s) en attendant les vrais gestes des prochaines séances : il se penche vers l'objet (buste, tête), bassin qui tasse de 13 cm pour un objet au sol (pieds plantés par le système de relief), 2 cm pour la stèle ; au contact, l'objet saute un peu (ressort), s'éclaire, petit bruit sourd, poussière, micro-secousse, vibration 15 ms.
+- **Entrées** : pendant l'interaction, déplacement, saut, arme et coup de tête bloqués. **Annulable** pendant l'aimantation et 0,15 s après : saut, ou stick poussé **à l'opposé** de l'objet (garder le stick vers l'objet n'annule pas : on arrive souvent en courant). À l'annulation, on repart au pas (la vitesse de l'aimantation n'est pas un élan).
+- Affichage du mode : « action ». Banc : op `act` et 5 scénarios `inter_pierre`, `inter_course` (en pleine course), `inter_annule`, `inter_crane`, `inter_saut` (annulé par un saut) ; `tools/qa.py` imprime en bas les interactions menées au bout (attendu : 1, 1, 0, 1, 0).
+- Captures : `captures/2026-12-18-interaction-paysage-repere.png`, `captures/2026-12-18-interaction-portrait-repere.png`, `captures/2026-12-18-interaction-geste.png` (de profil, avant / au contact).
+
+**Banc** (toutes les lignes existantes sont identiques à avant le changement ; `esc_course`, `arret_esc`, `demitour_esc` montrent 5,6–5,7 cm en « sol » et `cam_course` 1,3 cm en « bras » : c'est déjà le cas sur la version de 9 h 30 (port vivant), mesuré sur l'ancien fichier, c'est la flèche sous le sol dans l'escalier, pas un pied)
+```
+scénario                  flèche              bras               sol             genou            glisse           saccade            recule        avance cam        à-coup cam             cadre
+idle                          ok                ok                ok                ok                ok                ok                ok                ok                ok                ok
+port_remonte                  ok      0.7cm@4.25                 ok                ok      0.5cm@0.47       1.2  @2.6                  ok                ok                ok                ok
+port_gauche         1.1cm@3.67       3.3cm@1.77                 ok                ok      0.4cm@3.38      12.6  @4.9                  ok                ok                ok                ok
+port_repos                    ok      2.2cm@7.7        0.1cm@5.95                 ok                ok      2.2  @7.53                 ok                ok                ok                ok
+port_repos_gauche      4.0cm@7.62       2.3cm@5.95       0.1cm@5.95                 ok      0.5cm@7.97       2.4  @7.52                 ok                ok                ok                ok
+marche                        ok                ok                ok                ok      0.3cm@1.97                 ok                ok                ok                ok                ok
+course                        ok                ok                ok                ok      0.5cm@0.47       1.2  @2.6                  ok                ok                ok                ok
+transitions                   ok                ok                ok                ok      2.8cm@2.57       6.9  @1.45                 ok                ok                ok                ok
+virage_course                 ok      0.2cm@2.15                 ok                ok      0.6cm@1.25       2.0  @2.6                  ok                ok                ok                ok
+fauche                        ok      8.5cm@0.05                 ok                ok                ok     16.0  @0.58                 ok                ok                ok                ok
+combo                         ok     10.3cm@0.43                 ok                ok                ok    125.0  @1.57                 ok                ok                ok                ok
+combo_marche                  ok      9.8cm@0.93                 ok                ok      0.3cm@1.97      69.9  @1.08                 ok                ok                ok                ok
+combo_course                  ok     11.3cm@1.43                 ok                ok      0.5cm@0.47     137.2  @2.12                 ok                ok                ok                ok
+esc_monte                     ok                ok                ok                ok      0.2cm@1.92      15.6  @1.8                  ok                ok                ok                ok
+esc_descend                   ok                ok                ok                ok      1.1cm@4.27      14.1  @2.4                  ok                ok                ok                ok
+esc_course                    ok                ok      5.6cm@0.83      20.2cm@2.22       0.5cm@0.47      43.1  @2.3                  ok                ok                ok                ok
+rampe_marche                  ok                ok                ok                ok      0.2cm@1.97       6.9  @3.25                 ok                ok                ok                ok
+rampe_course                  ok                ok      1.9cm@2.57      19.0cm@2.47       0.5cm@0.47      13.7  @0.97                 ok                ok                ok                ok
+rochers_marche                ok                ok                ok                ok      0.4cm@5.85       7.8  @2.5                  ok                ok                ok                ok
+rochers_course                ok                ok                ok      5.0cm@1.93       0.5cm@0.47      14.2  @0.7                  ok                ok                ok                ok
+devers                        ok                ok                ok                ok      0.3cm@4.3        9.7  @2.48                 ok                ok                ok                ok
+chute                         ok                ok      2.4cm@1.3                  ok      0.2cm@2.5       13.0  @1.43                 ok                ok                ok                ok
+mur                           ok                ok     20.1cm@0.23       9.9cm@1.2                  ok     36.6  @1.08                 ok                ok                ok                ok
+saut                          ok                ok                ok                ok                ok      2.3  @0.77                 ok                ok                ok                ok
+saut_court                    ok                ok                ok                ok                ok                ok                ok                ok                ok                ok
+saut_course                   ok                ok      2.3cm@1.78       0.2cm@2.13       0.5cm@0.47       8.0  @1.08                 ok                ok                ok                ok
+saut_marche                   ok                ok                ok                ok                ok      8.6  @1.08                 ok                ok                ok                ok
+saut_rebond                   ok                ok                ok                ok                ok     21.3  @0.85                 ok                ok                ok                ok
+saut_marche_esc                ok                ok                ok                ok      0.2cm@2.45      14.6  @0.68                 ok                ok                ok                ok
+saut_coyote                   ok                ok                ok                ok      0.4cm@2.93      18.0  @1.13                 ok                ok                ok                ok
+demitour_course                ok      1.2cm@1.43                 ok                ok      0.5cm@0.47       0.8  @1.9                  ok                ok                ok                ok
+demitour_marche                ok                ok                ok                ok      0.5cm@1.97       9.5  @1.22                 ok                ok                ok                ok
+demitour_lache                ok      1.0cm@1.47                 ok                ok      0.5cm@0.47                 ok                ok                ok                ok                ok
+demitour_saut                 ok      0.6cm@1.38                 ok      3.1cm@2.25       0.5cm@0.47      14.6  @2.08                 ok                ok                ok                ok
+demitour_esc                  ok      0.1cm@1.33       5.6cm@0.83      19.5cm@2.03       0.7cm@1.78      32.4  @2.13                 ok                ok                ok                ok
+arret_course                  ok                ok                ok                ok      0.5cm@0.47       8.9  @1.58                 ok                ok                ok                ok
+arret_marche                  ok                ok                ok                ok                ok                ok                ok                ok                ok                ok
+arret_relance                 ok                ok                ok                ok      0.5cm@0.47       2.0  @1.37                 ok                ok                ok                ok
+arret_saut                    ok                ok                ok                ok      0.5cm@0.47       2.2  @2.07                 ok                ok                ok                ok
+arret_esc                     ok                ok      5.6cm@0.83       7.6cm@0.63       0.5cm@0.47      23.2  @1.13                 ok                ok                ok                ok
+arret_rampe                   ok                ok      0.3cm@0.67       5.6cm@0.63       0.5cm@0.47      13.7  @0.97                 ok                ok                ok                ok
+cam_course                    ok      1.2cm@3.25                 ok                ok      0.5cm@2.57       8.4  @2.88                 ok      1.1m @2.73                 ok                ok
+cam_lateral                   ok      0.2cm@2.23                 ok                ok      0.8cm@3.43       3.4  @4.3                  ok      0.5m @4.23       0.3  @2.23                 ok
+cam_zigzag                    ok      1.6cm@0.83                 ok                ok      1.1cm@2.47       1.8  @1.82                 ok      0.1m @1.57                 ok                ok
+cam_saut                      ok                ok      2.3cm@1.78       0.2cm@2.13       0.5cm@0.47       8.0  @1.08                 ok      0.9m @2.6                  ok                ok
+cam_marche                    ok                ok                ok                ok      0.5cm@2.75                 ok                ok                ok                ok                ok
+inter_pierre                  ok                ok                ok                ok      0.5cm@1.97       5.6  @2.22                 ok                ok                ok                ok
+inter_course                  ok                ok                ok                ok      1.2cm@2.22       2.7  @2.55                 ok                ok                ok                ok
+inter_annule                  ok                ok                ok                ok      1.0cm@1.92      12.8  @1.92                 ok                ok                ok                ok
+inter_crane                   ok                ok                ok                ok                ok                ok                ok                ok                ok                ok
+inter_saut                    ok                ok                ok                ok                ok     16.9  @1.37                 ok                ok                ok                ok
+tete                          ok      2.2cm@1.83                 ok                ok                ok     74.1  @0.68                 ok                ok                ok                ok
+tete_marche                   ok      5.8cm@0.92                 ok                ok                ok     95.4  @1.03                 ok                ok                ok                ok
+tete_course                   ok      2.7cm@2.83                 ok                ok      0.5cm@2.98     128.0  @2.85                 ok                ok                ok                ok
+interactions menées au bout : inter_pierre 1, inter_course 1, inter_annule 0, inter_crane 1, inter_saut 0
+```
+
+**À surveiller** : `inter_annule` saccade 12,8 (demi-tour en marche juste après l'annulation, même ordre que `demitour_marche` 9,5) ; `inter_saut` saccade 16,9 au pied (même défaut connu que `saut_rebond` / `saut_coyote` : décollage depuis un écrasement) ; à 0,22 s depuis l'arrêt, l'aimantation glisse ≈ 0,5 m à 3 m/s en pointe : à juger à l'œil (peut-être 0,3 s quand on part de l'arrêt) ; le repère passe devant le corps quand la caméra est derrière (il est dessiné par-dessus tout).
+
 ## 18/12/2026, 9 h — Banc caméra + pivot sur place au demi-tour en marche
 
 **Recherche** — sujet : la caméra de déplacement et son regard anticipé.
@@ -278,7 +360,7 @@ Banc vert sur marche, course, virages, escalier (montée/descente), rampe 20°/3
 
 ## Pistes (backlog moveset)
 **PRIORITÉ (demande de Jérémy, 18/12 9 h) — interactions de base, une par séance, dans cet ordre :**
-1. **Système d'interaction commun** : bouton tactile contextuel ACTION (+ touche E) qui n'apparaît que près d'un objet et face à lui ; repère discret au-dessus de l'objet ; « aimantation » (le perso glisse et pivote vers la bonne place en ≈ 0,2 s, façon Zelda / Dark Souls) ; entrées bloquées pendant l'animation, mais annulable au début. Objets de test placés près du départ (pas dans la zone de relief).
+1. ~~Système d'interaction commun~~ (fait le 18/12 9 h 40 : `IT`, `actPress`, `interPre`, `interPost`, `interPose`). Pour brancher un objet : une entrée dans `IT` (verbe, position, hauteur, collision, distance de place) ; le geste provisoire est dans `interPose`, à remplacer objet par objet.
 2. **Porte à ouvrir** : lourde porte de bois dans un encadrement de granit ; il la pousse de la main libre (la flèche passe sur l'épaule à une main, état `CS.side` existant) ; la porte pivote avec inertie et rebond en butée, grincement et poussière ; collision de la porte fermée.
 3. **Ramasser au sol** : petit objet (pierre, crâne…) ; il plie les genoux (bassin qui descend, pieds plantés via le système de relief), buste penché, main tendue (IK) vers l'objet, saisie, remontée lourde ; la flèche reste à l'épaule tenue d'une main ou est plantée au sol (état repos existant) le temps du geste.
 4. **Ramasser à hauteur du corps** : objet sur un muret ou une table (≈ 1 m) ; il tend le bras sans plier les genoux, buste légèrement penché, saisie, ramène l'objet contre lui.
@@ -294,6 +376,10 @@ Pour chacun : scénarios de banc (approche, interaction, annulation, depuis la c
 11. **Obstacles** : trébucher sur un petit caillou ; réaction quand il cogne un mur au lieu de patiner contre.
 12. **Mort et réapparition** basiques.
 
+- Interactions : aimantation peut-être plus longue depuis l'arrêt (0,3 s) et plus courte en course ; vrai pas d'approche (pieds qui se replacent) au lieu de la glisse
+- Interactions : repère masqué derrière le corps quand la caméra est dans l'axe (le décaler sur le côté visible, ou le dessiner avec la profondeur)
+- Interactions : lignes de vue (pas de repérage à travers un mur) et priorité quand l'ennemi est proche (ARME passe avant ACTION ?)
+- Interactions : le bouton ACTION n'a pas été essayé au doigt sur téléphone (position au-dessus de SAUT)
 - Virage serré qui penche (à pleine course, sans aller jusqu'au dérapage)
 - Départ (impulsion) dédié : premier pas qui pousse, buste en avant (l'arrêt est fait)
 - Arrêt : la pose du pied planté reste celle du cycle (à 0,38 s la jambe arrière est encore en l'air) ; essayer une vraie pose « pied de tête planté devant, jambe arrière qui ramène » et un pas de rattrapage si le pied libre est loin
