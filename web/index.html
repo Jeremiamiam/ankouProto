@@ -18,6 +18,11 @@ details label{display:flex;flex-direction:column;font-size:11px;margin-top:6px}
 #pz.on{background:#c33}
 #lk{position:fixed;right:44px;bottom:160px;width:64px;height:64px;border-radius:50%;border:2px solid #ff4a3d;background:#0008;color:#fff;font:800 12px system-ui}
 #lk.on{background:#ff4a3d}
+#pt{position:fixed;top:10px;left:10px;height:40px;padding:0 14px;border:0;border-radius:8px;background:#2a6bff;color:#fff;font:800 13px system-ui}
+#pp{position:fixed;bottom:8px;left:8px;right:8px;max-height:44vh;z-index:5;overflow:auto;background:#000d;border-radius:12px;padding:10px 12px;display:none;font-size:12px}
+#pp.on{display:block}.pph{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.pph button{background:#333;color:#fff;border:0;border-radius:6px;width:36px;height:32px}
+#pp h4{margin:10px 0 2px;font-size:12px;color:#9ec1ff}#pp label{display:grid;grid-template-columns:118px 1fr 44px;gap:6px;align-items:center}#pp input{width:100%}
+#pp .row{display:flex;gap:6px;margin-top:10px}#pp .row button{flex:1;min-height:40px;border:0;border-radius:8px;background:#333;color:#fff;font-weight:700}#pcp{background:#2a6bff!important}
 #mode{position:fixed;left:24px;bottom:166px;font-size:12px;opacity:.8}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -25,6 +30,9 @@ details label{display:flex;flex-direction:column;font-size:11px;margin-top:6px}
 <div id="st">Chargement du modèle…</div>
 <div id="joy"><div id="knob"></div></div><div id="mode">à l'arrêt</div>
 <button id="lk">LOCK</button><button id="atk">ARME</button><button id="go">TÊTE</button><button id="pz" aria-label="Pause">❚❚</button>
+<button id="pt">PORT</button>
+<div id="pp"><div class="pph"><b>Port de la flèche</b><button id="ppx">✕</button></div><div id="ppc"></div>
+<div class="row"><button id="pr0">Réinitialiser</button><button id="pcp">Copier le port</button></div></div>
 <details><summary>Réglages</summary>
 <label>Marche → course (m/s) <input type="range" id="vRun" min="2.5" max="6" step=".1" value="3.7"></label>
 <label>Saisie <input type="range" id="tGrab" min=".08" max="1" step=".02" value=".2"></label>
@@ -40,7 +48,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 {
 const $=id=>+document.getElementById(id).value, st=document.getElementById('st');
-const v3=(x,y,z)=>new THREE.Vector3(x,y,z),lerp=THREE.MathUtils.lerp;
+const v3=(x,y,z)=>new THREE.Vector3(x,y,z),lerp=THREE.MathUtils.lerp,deg=Math.PI/180;
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
 const S=new THREE.Scene();S.background=new THREE.Color(0x1b1d1f);S.fog=new THREE.Fog(0x1b1d1f,48,120);
 const cam=new THREE.PerspectiveCamera(7,1,1,300);cam.position.set(0,9,-21);const FOV=7; // ≈ 200 mm : presque orthographique
@@ -235,7 +243,7 @@ function feet(plantW,heel){model.updateMatrixWorld(true);
     else if(airW<.5){const c=capW('foot_'+s),bot=Math.min(c.a.y,c.b.y)-c.r,lack=FB0[s]-bot;if(lack>.004||fw.y<ANK-.003){tg=fm.clone();tg.y=Math.max(fm.y+Math.max(0,lack),ANK)-model.position.y;w=1;heel=0}}
     if(tg)ikChain('thigh_'+s,'calf_'+s,'foot_'+s,'pelvis',model.localToWorld(tg),w,v3(0,0,1),qx(heel).multiply(RW['foot_'+s]))}}
 // ---------- combo à l'arme : fauche / coup vertical / estoc (startup, active, recovery)
-const SHR=new THREE.Vector3();let HK2=0;
+const SHR=new THREE.Vector3();let HK2=0,ROLL=0;
 const POSE_PORT={"upperarm_l":[-57,-11,0],"lowerarm_l":[-36,-38,-51],"hand_l":[14,-52,34],"upperarm_r":[-83,-58,18],"lowerarm_r":[-18,8,113],"hand_r":[-44,45,-24]};
 const POSEQ={};for(const n in POSE_PORT){const e=POSE_PORT[n];POSEQ[n]=new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0]*Math.PI/180,e[1]*Math.PI/180,e[2]*Math.PI/180,'YXZ'))}
 const CARRY={G:v3(0,1.4,.3),d:v3(0,.5,-1).normalize()};
@@ -245,7 +253,34 @@ function computeCarry(){model.updateMatrixWorld(true);const W2M=v=>model.worldTo
   CARRY.d.copy(sh.clone().sub(pl).normalize());CARRY.G.copy(pl).addScaledVector(CARRY.d,.6);          // la hampe part de la paume gauche et repose sur l'épaule
   const proj=pl.clone().addScaledVector(CARRY.d,pr.clone().sub(pl).dot(CARRY.d));                     // main droite ramenée sur la hampe
   CARRY.wr=wr.add(proj.sub(pr));CARRY.qr=D.hand_r.clone().multiply(RW.hand_r)}
-function carryHands(){if(HK2>.3||t>=0)return;armIK('r',-1,model.localToWorld(CARRY.wr.clone()),1,CARRY.qr)}
+const PORT={yaw:0,pitch:0,roll:0,c:0,l:{z:0,th:0,rx:0,ry:0,rz:0},r:{z:0,th:0,rx:0,ry:0,rz:0}};let PI0=null;
+try{const sv=JSON.parse(localStorage.getItem('ankou_port')||'null');if(sv)Object.assign(PORT,sv)}catch(e){}
+const arrowQm=z=>{const x=new THREE.Vector3().crossVectors(v3(0,1,0),z).normalize(),y=new THREE.Vector3().crossVectors(z,x);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z))};
+function portInit(){ // capture des sockets à partir de ta pose (une fois)
+  model.updateMatrixWorld(true);const W2M=v=>model.worldToLocal(v.clone()),pm=s=>{const c=capW('hand_'+s);return W2M(c.a.clone().lerp(c.b,.5))};
+  const S=shoulderTop(),d0=CARRY.d.clone(),G0=CARRY.G.clone(),Qa0=arrowQm(d0),Qi=Qa0.clone().invert(),o={d0,cZ:S.clone().sub(G0).dot(d0)};
+  for(const s of['l','r']){const pa=pm(s),z=pa.clone().sub(G0).dot(d0),proj=G0.clone().addScaledVector(d0,z),side=pa.clone().sub(proj),sl=side.length();
+    const wr=W2M(B['hand_'+s].getWorldPosition(new THREE.Vector3())),fix=sl>1e-4?side.multiplyScalar((.06-sl)/sl):new THREE.Vector3();
+    o[s]={z,rel:wr.sub(proj).add(fix).applyQuaternion(Qi),q:Qi.clone().multiply(D['hand_'+s].clone().multiply(RW['hand_'+s]))}}
+  PI0=o;buildPortUI()}
+const shoulderTop=()=>model.worldToLocal(B.upperarm_r.getWorldPosition(new THREE.Vector3())).add(v3(-.05,.195,-.03));
+function portPose(){const P=PORT,o=PI0,h=new THREE.Vector3().crossVectors(v3(0,1,0),o.d0).normalize();
+  const d=o.d0.clone().applyAxisAngle(h,P.pitch*deg).applyAxisAngle(v3(0,1,0),P.yaw*deg).normalize();
+  const Qa=arrowQm(d).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0,0,1),P.roll*deg)),S=shoulderTop(),G=S.clone().addScaledVector(d,-(o.cZ+P.c));return{d,Qa,G}}
+function carryHands(){if(HK2>.3||t>=0||!PI0)return;const {Qa,G}=CP;
+  for(const[s,sg]of[['l',1],['r',-1]]){const h=PORT[s],o=PI0[s],R=new THREE.Quaternion().setFromAxisAngle(v3(0,0,1),h.th*deg).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(h.rx*deg,h.ry*deg,h.rz*deg,'YXZ')));
+    const wl=v3(0,0,o.z+h.z).add(o.rel.clone().applyQuaternion(R)),wm=G.clone().add(wl.applyQuaternion(Qa)),qm=Qa.clone().multiply(R).multiply(o.q);
+    armIK(s,sg,model.localToWorld(wm),1,qm)}}
+let CP=null;
+function buildPortUI(){const box=document.getElementById('ppc'),F=[['Flèche (pivot : épaule)',[['yaw','Lacet',-90,90,1],['pitch','Tangage',-90,90,1],['roll','Roulis (autour du manche)',-180,180,1],['c','Point d\'appui sur le manche',-.6,.6,.01]]],
+   ['Main gauche',[['l.z','Glisser sur le manche',-.8,.8,.01],['l.th','Tourner autour du manche',-180,180,1],['l.rx','Rotation X',-90,90,1],['l.ry','Rotation Y',-90,90,1],['l.rz','Rotation Z',-90,90,1]]],
+   ['Main droite',[['r.z','Glisser sur le manche',-.8,.8,.01],['r.th','Tourner autour du manche',-180,180,1],['r.rx','Rotation X',-90,90,1],['r.ry','Rotation Y',-90,90,1],['r.rz','Rotation Z',-90,90,1]]]];
+  const get=k=>k.includes('.')?PORT[k[0]][k.slice(2)]:PORT[k],put=(k,v)=>{if(k.includes('.'))PORT[k[0]][k.slice(2)]=v;else PORT[k]=v;try{localStorage.setItem('ankou_port',JSON.stringify(PORT))}catch(e){}};
+  box.innerHTML=F.map(([t,L])=>'<h4>'+t+'</h4>'+L.map(([k,n,a,b,st])=>`<label>${n}<input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}" value="${get(k)}"><span>${get(k)}</span></label>`).join('')).join('');
+  box.querySelectorAll('input').forEach(i=>i.addEventListener('input',()=>{put(i.dataset.k,+i.value);i.nextElementSibling.textContent=i.value}))}
+document.getElementById('pt').onclick=()=>document.getElementById('pp').classList.toggle('on');document.getElementById('ppx').onclick=()=>document.getElementById('pp').classList.remove('on');
+document.getElementById('pr0').onclick=()=>{Object.assign(PORT,{yaw:0,pitch:0,roll:0,c:0,l:{z:0,th:0,rx:0,ry:0,rz:0},r:{z:0,th:0,rx:0,ry:0,rz:0}});try{localStorage.removeItem('ankou_port')}catch(e){}buildPortUI()};
+document.getElementById('pcp').onclick=()=>{const t='PORT ANKOU '+JSON.stringify(PORT);navigator.clipboard?.writeText(t).then(()=>{document.getElementById('pcp').textContent='Copié !'},()=>{document.getElementById('pcp').textContent='Copie refusée'})};
 let PAC=null,LASTP=null,atk=null,pb=0,PLW={p:new THREE.Vector3(),d:v3(0,-1,0)},HELD={p:new THREE.Vector3(),d:v3(0,1,0)};
 function carryGD(r){return{G:CARRY.G.clone(),d:CARRY.d.clone()}}
 const seg=(t,A)=>t<A.s?[0,t/A.s]:t<A.s+A.a?[1,(t-A.s)/A.a]:[2,Math.min(1,(t-A.s-A.a)/A.r)];
@@ -280,13 +315,13 @@ function attackPose(dt,r){
   PAC=AC;if(k){atk.he=true;const fw=v3(Math.sin(yaw),0,Math.cos(yaw)),lw=v3(Math.cos(yaw),0,-Math.sin(yaw)),P2=A.f(1,.5,C);
     const dir=P2.push?lw.multiplyScalar(P2.push).add(fw.clone().multiplyScalar(.5)):fw;hitEnemy(k.c1,dir,atk.id===3?3:4.5,atk.id===3?1.5:3,false)}
   return true}
-function holdWeapon(G,d,k2=0){HK2=k2;
+function holdWeapon(G,d,k2=0,roll=0){HK2=k2;ROLL=roll;
   model.updateMatrixWorld(true);
   const Gw=model.localToWorld(G.clone()),dw=d.clone().normalize().applyQuaternion(model.quaternion);
-  arrow.quaternion.copy(arrowQ(dw));
+  arrow.quaternion.copy(arrowQ(dw).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0,0,1),ROLL*deg)));
   HELD.p.copy(Gw);HELD.d.copy(dw);
   if(pb>.001){Gw.lerp(PLW.p,pb);dw.lerp(PLW.d,pb).normalize()}
-  arrow.quaternion.copy(arrowQ(dw));
+  arrow.quaternion.copy(arrowQ(dw).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0,0,1),ROLL*deg)));
   // résolution alternée : flèche hors du corps et du sol, puis mains, puis bras hors du torse (la prise s'écarte)
   for(let it=0;it<(HK2>.3?5:0);it++){pushArrow(Gw);gripArms(Gw,dw);model.updateMatrixWorld(true);let worst=null;
     for(const s of['l','r'])for(const n of['spine_02','spine_01','pelvis'])for(const[a,f]of[['lowerarm_'+s,0],['upperarm_'+s,.45]]){const q=pen(capW(a,f),capW(n));if(q.p>0&&(!worst||q.p>worst.p))worst=q}
@@ -453,7 +488,7 @@ function update(dt){
   rLoco=r;locoOwn(r);for(const n in own)LO[n].copy(own[n]);
   pb=lerp(pb,t>=0?1:0,1-Math.exp(-(t>=0?14:5)*dt));
   if(t>=0&&strikePose(dt)){plantedWeapon();smoothArms(dt);return}
-  if(!(atk&&attackPose(dt,r))){applyPose();locoBob(r);feet(0,0);steps(r);computeCarry();holdWeapon(CARRY.G,CARRY.d);carryHands()}
+  if(!(atk&&attackPose(dt,r))){applyPose();locoBob(r);feet(0,0);steps(r);computeCarry();if(!PI0&&t<0&&!atk)portInit();CP=PI0?portPose():null;if(CP){CARRY.G.copy(CP.G);CARRY.d.copy(CP.d)}holdWeapon(CARRY.G,CARRY.d,0,PI0?PORT.roll:0);carryHands()}
   smoothArms(dt);}
 let blendT=0;const kick=()=>{blendT=.16};
 function smoothArms(dt){blendT=Math.max(0,blendT-dt);const k=1-Math.exp(-lerp(22,90,1-blendT/.16)*dt); // rattrapage qui accélère, jamais de cassure
