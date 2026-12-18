@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Ankou • Atelier mouvement</title>
-<meta name="claude:search" content="Prototype 3D jouable d un personnage squelette en pierre. Un joystick le fait marcher puis courir avec transition, un bouton lui fait arracher sa tête et la frapper au sol avec poussière, hitstop et secousse. Réglages du timing dans un panneau repliable.">
 <style>
 html,body{margin:0;height:100%;background:#1b1d1f;color:#ddd;font:13px system-ui;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #st{position:fixed;top:10px;left:10px;background:#0008;padding:6px 10px;border-radius:6px}
@@ -39,35 +38,33 @@ details{display:none}
 </head><body>
 <div id="st">Chargement du modèle…</div>
 <div id="joy"><div id="knob"></div></div><div id="mode">à l'arrêt</div>
-<button id="atk">ARME</button><button id="go">TÊTE</button><header><b>ANKOU<small>MOUVEMENT</small></b><button id="ab" class="active">B · Révision</button><button id="slow">×1</button><button id="pz" aria-label="Pause">❚❚</button></header><nav><button id="free" class="active">Libre</button><button id="walk">Marche</button><button id="run">Course</button><button id="combo">Combo</button><button id="slam">Crâne</button></nav>
-<details><summary>Réglages</summary>
-<label>Marche → course (m/s) <input type="range" id="vRun" min="2.5" max="6" step=".1" value="4.2"></label>
-<label>Saisie <input type="range" id="tGrab" min=".08" max="1" step=".02" value=".2"></label>
-<label>Lever <input type="range" id="tLift" min=".1" max="1.5" step=".02" value=".26"></label>
-<label>Armé (pause) <input type="range" id="tHold" min="0" max="1" step=".02" value=".16"></label>
-<label>Frappe <input type="range" id="tSlam" min=".04" max=".5" step=".01" value=".09"></label>
-<label>Hitstop ms <input type="range" id="hit" min="0" max="300" step="10" value="120"></label>
-<label>Secousse <input type="range" id="shake" min="0" max=".3" step=".01" value=".12"></label>
-</details>
+<button id="atk">ARME</button><button id="go">TÊTE</button><header><b>ANKOU<small>02 / LE GUET</small></b><button id="ab" >Vue ¾</button><button id="slow">×1</button><button id="pz" aria-label="Pause">❚❚</button></header><nav><button id="free" class="active">Libre</button><button id="walk">Marche</button><button id="run">Course</button><button id="combo">Combo</button><button id="slam">Crâne</button></nav>
 <script>addEventListener('error',e=>{document.getElementById('st').textContent='Erreur : '+e.message})</script>
 <script type="module">
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 {
-const $=id=>+document.getElementById(id).value, st=document.getElementById('st');
-let rev=true,rate=1,auto='free',time=0,wait=0;
-const el=id=>document.getElementById(id);
+
+const el=id=>document.getElementById(id),st=el('st')
+let rate=1,auto='free',paused=false,view=0
 function choose(id){
- auto=id;wait=0;
+ if(auto!==id){queue=null;gap=0}
+ auto=id
  for(const btn of document.querySelectorAll('nav button'))btn.classList.toggle('active',btn.id===id)
 }
-for(const btn of document.querySelectorAll('nav button'))btn.onclick=()=>{choose(btn.id);if(paused)togglePause()}
+function pause(){paused=!paused;el('pz').textContent=paused?'▶':'❚❚'}
+el('pz').onclick=pause
+el('ab').onclick=()=>{
+ view=(view+1)%3
+ el('ab').textContent=['Vue ¾','Profil','Face'][view]
+ cam.position.copy(ctl.target).add([v3(3.25,1.16,5.85),v3(7.7,.35,0),v3(0,.7,6.1)][view].applyAxisAngle(v3(0,1,0),yaw))
+ ctl.update()
+}
+for(const btn of document.querySelectorAll('nav button'))btn.onclick=()=>{choose(btn.id);if(paused)pause()}
 el('slow').onclick=()=>{rate=rate===1?.4:rate===.4?.2:1;el('slow').textContent='×'+rate}
-el('ab').onclick=()=>{rev=!rev;el('ab').textContent=rev?'B · Révision':'A · Original';el('ab').classList.toggle('active',rev);
- choose(auto);atk=null;pending=false;t=-1;freeze=0;airW=jy=vy=pb=0;jumping=false;sq.x=1;sq.v=0;if(ready){model.position.y=0;B.head.position.copy(RP.head);B.head.scale.setScalar(1)}}
 for(const id of ['joy','atk','go'])el(id).addEventListener('pointerdown',()=>choose('free'),true)
-const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.65));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
 const S=new THREE.Scene();S.background=new THREE.Color(0x1b1d1f);S.fog=new THREE.Fog(0x1b1d1f,10,30);
 const cam=new THREE.PerspectiveCamera(45,1,.05,100);cam.position.set(3.2,2.38,5.25);
 const ctl=new OrbitControls(cam,R.domElement);ctl.target.set(0,1.22,0);ctl.enablePan=false;ctl.maxPolarAngle=1.45;ctl.update();
@@ -87,7 +84,7 @@ fetch('ankou_rig.txt').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);retur
   new GLTFLoader().parse(u.buffer,'',g=>{
     model=g.scene;model.traverse(o=>{if(o.isMesh){o.material=stone;o.castShadow=o.receiveShadow=true;o.frustumCulled=false}if(o.isBone)B[o.name]=o});
     S.add(model);model.updateMatrixWorld(true);AW0=B.root.parent.getWorldQuaternion(new THREE.Quaternion());
-    B.root.traverse(b=>{if(b.isBone){order.push(b);RW[b.name]=b.getWorldQuaternion(new THREE.Quaternion());RP[b.name]=b.position.clone();own[b.name]=new THREE.Quaternion();LO[b.name]=new THREE.Quaternion()}});
+    B.root.traverse(b=>{if(b.isBone){order.push(b);RW[b.name]=b.getWorldQuaternion(new THREE.Quaternion());RP[b.name]=b.position.clone();own[b.name]=new THREE.Quaternion();}});
     B.weapon_r.scale.setScalar(0);
     for(const s of['l','r']){const P0=n=>B[n+s].getWorldPosition(new THREE.Vector3()),u=P0('upperarm_'),l=P0('lowerarm_'),h=P0('hand_');
       IK['upperarm_'+s]={L1:u.distanceTo(l),L2:l.distanceTo(h),dU:l.clone().sub(u).normalize(),dL:h.clone().sub(l).normalize()};
@@ -97,7 +94,7 @@ fetch('ankou_rig.txt').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);retur
 // pose : deltas dans l'espace du perso, composés le long de la chaîne
 function applyPose(){for(const b of order){const p=b.parent,pb=p.isBone,dp=pb?D[p.name]:new THREE.Quaternion();D[b.name]=dp.clone().multiply(own[b.name]);
   const pw=pb?D[p.name].clone().multiply(RW[p.name]):AW0.clone();b.quaternion.copy(pw.invert().multiply(D[b.name].clone().multiply(RW[b.name])));b.position.copy(RP[b.name])}}
-const set=(n,q)=>own[n].copy(q),LO={},IK={},FOOT0={};let plantZ=0;let blendK=1;
+const set=(n,q)=>own[n].copy(q),IK={},FOOT0={};
 
 // ---------- arme : flèche empennée géante (pointe en silex)
 const arrow=new THREE.Group();{
@@ -117,7 +114,7 @@ function jmove(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-65
 joy.addEventListener('pointerdown',e=>{jid=e.pointerId;joy.setPointerCapture(jid);jmove(e)});
 joy.addEventListener('pointermove',e=>{if(e.pointerId===jid)jmove(e)});
 const jend=e=>{if(e.pointerId!==jid)return;jid=null;J={x:0,y:0};knob.style.left=knob.style.top='40px'};joy.addEventListener('pointerup',jend);joy.addEventListener('pointercancel',jend);
-const K={};addEventListener('keydown',e=>{K[e.code]=1;if(e.code==='Space'){e.preventDefault();strike()}});addEventListener('keyup',e=>{K[e.code]=0});
+const K={};addEventListener('keydown',e=>{K[e.code]=1;if(e.repeat)return;if(e.code==='Space'){e.preventDefault();request(3)}if(e.code==='KeyJ')request(0);if(e.code==='KeyP')pause()});addEventListener('keyup',e=>{K[e.code]=0});
 function input(){let x=J.x,y=J.y;const kx=(K.KeyD||K.ArrowRight?1:0)-(K.KeyA||K.ArrowLeft?1:0),ky=(K.KeyS||K.ArrowDown?1:0)-(K.KeyW||K.ArrowUp?1:0);
   if(kx||ky){const m=Math.hypot(kx,ky),s=K.ShiftLeft||K.ShiftRight?1:.6;x=kx/m*s;y=ky/m*s}return{x,y,m:Math.min(1,Math.hypot(x,y))}}
 
@@ -134,98 +131,6 @@ let AC;const vr=()=>1+(Math.random()-.5)*.14;function thud(v){try{AC=AC||new Aud
 function thump(){try{AC=AC||new AudioContext();const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(110*vr(),t);o.frequency.exponentialRampToValueAtTime(35,t+.25);g.gain.setValueAtTime(1,t);g.gain.exponentialRampToValueAtTime(.001,t+.4);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+.4);
  const b=AC.createBuffer(1,AC.sampleRate*.3,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);const n=AC.createBufferSource(),ng=AC.createGain();ng.gain.value=.5;n.buffer=b;n.connect(ng).connect(AC.destination);n.start(t)}catch(e){}navigator.vibrate?.(60)}
 
-// ---------- locomotion (marche / course)
-let speed=0,gw=0,phase=0,yaw=0,yawRate=0,acc=0,lastC={l:1,r:1};const WALK=1.4;
-function loco(dt,lock){
-  const I=input();let target=0;
-  if(!lock&&I.m>.12)target=I.m<.75?WALK*I.m/.75:lerp(WALK,$('vRun'),(I.m-.75)/.25);
-  if(auto==='walk')target=WALK;
- if(auto==='run')target=$('vRun');
- const sp0=speed;speed=lerp(speed,target,1-Math.exp(-(rev?(target>speed?7:11):target>speed?3.5:lock?9:4.5)*dt));acc=lerp(acc,(speed-sp0)/Math.max(dt,1e-3),1-Math.exp(-6*dt));
-  if(!lock&&I.m>.12){const az=Math.atan2(cam.position.x-ctl.target.x,cam.position.z-ctl.target.z);
-    const wx=I.x*Math.cos(az)+I.y*Math.sin(az),wz=-I.x*Math.sin(az)+I.y*Math.cos(az);const ty=Math.atan2(wx,wz);
-    let d=ty-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));const dy=d*(1-Math.exp(-8*dt));yaw+=dy;yawRate=lerp(yawRate,dy/Math.max(dt,1e-3),1-Math.exp(-8*dt))}else yawRate=lerp(yawRate,0,1-Math.exp(-8*dt));
-  model.rotation.y=yaw;model.position.x+=Math.sin(yaw)*speed*dt;model.position.z+=Math.cos(yaw)*speed*dt;
-  gw=lerp(gw,rev?THREE.MathUtils.smoothstep(speed,.03,.75):speed>.05?1:0,1-Math.exp(-8*dt));
-  const r=THREE.MathUtils.smoothstep(speed,WALK,$('vRun')),stride=lerp(.55,.95,r);
-  phase+=speed/(2*stride)*Math.PI*2*dt;
-  modeEl.textContent=speed<.05?"à l'arrêt":r<.5?'marche '+speed.toFixed(1)+' m/s':'course '+speed.toFixed(1)+' m/s';
-  return r;
-}
-function locoOwn(r){
-  const g=gw,breathe=Math.sin((rev?time*1000:performance.now())/700)*.015*(1-g),P=phase;
-  // buste : penché selon la vitesse + l'accélération, s'incline dans les virages
-  const lean=(lerp(.05,.32,r)*g+THREE.MathUtils.clamp(acc*.05,-.15,.2))+breathe;
-  set('spine_01',qx(lean*.6));
-  set('spine_02',qy(-lerp(.14,.2,r)*Math.sin(P)*g).multiply(qx(lean*.4+lerp(.02,.06,r)*g*Math.sin(2*P-.6))));
-  set('head',rev?qy(.15*g*Math.sin(P-.28)+.09*(1-g)*Math.sin(time*1.1)).multiply(qx(-lean*.87+.022*g*Math.sin(2*P-.9))).multiply(qz(-.04*(1-g))):qx(-lean*.5)); // le regard reste à l'horizon
-  set('pelvis',qy(.1*Math.sin(P)*g).multiply(qz(.05*Math.cos(P)*g*(1-r)-THREE.MathUtils.clamp(yawRate*.06*speed/4,-.2,.2))));
-  for(const[s,off,sg]of[['l',0,-1],['r',Math.PI,1]]){const p=P+off,sw=Math.max(0,Math.cos(p)),st=Math.max(0,-Math.cos(p));
-    const th=-lerp(.42,.85,r)*Math.sin(p)*g;
-    const kn=(lerp(.4,1.5,r)*sw*sw+lerp(.12,.38,r)*st*Math.max(0,Math.sin(p)+.3)+.06)*g; // swing replié + compression au contact
-    set('thigh_'+s,qx(th));set('calf_'+s,qx(kn));set('foot_'+s,qx(-(th+kn)*.75+lerp(.15,.35,r)*st*Math.max(0,-Math.sin(p))*g)); // poussée orteils
-    const arm=lerp(.3,.7,r)*Math.sin(p-.25)*g; // bras en léger retard (overlap)
-    set('upperarm_'+s,qx(arm).multiply(qz(sg*lerp(.2,.42,r)*g)));set('lowerarm_'+s,qx(-(lerp(.18,1.45,r)+.3*r*Math.sin(p-.9))*g))}
-}
-const bobY=r=>{const g=gw,dl=lerp(.15,.4,r);return g*lerp(.035,.09,r)*(.5-.5*Math.cos(2*(phase-dl)))-g*lerp(.02,.06,r)};
-function locoBob(r){const bob=bobY(r)+(rev?.007*Math.sin(time*1.9)*(1-gw)-.026*gw:0);
-  const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert();B.pelvis.position.copy(RP.pelvis).add(v3(rev?.037*gw*Math.cos(phase)*(1-r):0,bob,0).applyQuaternion(rq));
-}
-// pas : son + poussière quand le pied pose
-function steps(r){if(gw<.3)return;for(const[s,off]of[['l',0],['r',Math.PI]]){const c=Math.cos(phase+off);if(lastC[s]>0&&c<=0){step(r,s)}lastC[s]=c}}
-function step(r,s){thud(lerp(.15,.45,r));trauma=Math.min(1,trauma+lerp(.0,.12,r));const f=B['foot_'+s].getWorldPosition(new THREE.Vector3());puff(f,lerp(4,14,r)|0)}
-// ---------- coup de tête
-const ease={io:t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,in3:t=>t*t*t,out:t=>1-(1-t)*(1-t)};
-let big=false,hopped=false,jumping=false,vy=0,jy=0,airW=0;const GRAV=22;let t=-1,pending=false,freeze=0,impacted=false,trauma=0,fovK=0;const sq={x:1,v:0};const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function strike(){if(ready&&t<0&&!paused&&!atk){pending=true;PLW.p.copy(model.localToWorld(v3(rev?.89:.6,1.32,rev?-.26:.3)));PLW.d.copy(v3(.08,-1,.04).normalize())}}
-document.getElementById('go').addEventListener('pointerdown',e=>{e.preventDefault();strike()});
-const H_UP=v3(0,2.25,-.05),H_BACK=v3(0,2.35,-.4),H_GND=v3(0,.3,.45),NECK=new THREE.Vector3(),tmp=new THREE.Vector3();
-let rLoco=0;const SH=new THREE.Vector3();
-function strikePose(dt){
-  t+=dt;const P={g:$('tGrab'),l:$('tLift'),h:$('tHold'),s:$('tSlam'),rec:rev?.38:.55};let a=t;
-  const rest=rev?.26:.45;const K=big?1.6:1; // cambrure
-  let th=null,tw=0,w=1,lean=0,crouch=0,hit=false,push=0,heel=0;
-  if(a<P.g){const e=ease.io(a/P.g);w=e;lean=.15*e;crouch=.35*e}
-  else if((a-=P.g)<P.l){const e=ease.out(a/P.l);tw=e;th=lerp(60,100,e);lean=lerp(.15,-.3*K,e);crouch=lerp(.35,-.05,e);
-     if(!hopped&&a/P.l>.5){hopped=true;jumping=true;vy=GRAV*(P.l*.5+P.h+P.s)/2}}
-  else if((a-=P.l)<P.h){const e=ease.out(a/Math.max(P.h,1e-3));tw=1;th=lerp(100,100+35*K,e);lean=lerp(-.3*K,-.6*K,e);crouch=-.05;push=-.1*e}
-  else if((a-=P.h)<P.s){const e=Math.pow(a/P.s,3);tw=1;th=lerp(100+35*K,-60,e);lean=lerp(-.6*K,1.1,e);crouch=e;push=lerp(-.1,.28,e);heel=.5*Math.sin(e*Math.PI)}
-  else if((a-=P.s)<rest){const e=a/rest,o=Math.sin(Math.min(1,e*2.2)*Math.PI)*(1-e);tw=1;th=-60;hit=true;lean=1.1+.12*o;crouch=1+.15*o;push=.28+.06*o;
-     if(!impacted){impacted=true;speed=0;freeze=rev?.085:$('hit')/1000;trauma=1;fovK=1;sq.x=.65;sq.v=0;thump()}}
-  else if((a-=rest)<P.rec){const e=ease.io(a/P.rec);tw=1-e;th=-60;lean=lerp(1.1,0,e);crouch=1-e;w=1-ease.in3(e);push=lerp(.28,0,ease.io(e))}
-  else{t=-1;return false}
-  const M=model.quaternion,Mi=M.clone().invert();
-  set('spine_01',qx(lean*.5));set('spine_02',qx(lean*.5));set('pelvis',qx(Math.min(0,lean)*.3));
-  for(const[s,k]of[['l',1],['r',.75]]){for(const[n,q]of[['thigh_',qx(-.55*crouch)],['calf_',qx(1.0*crouch)],['foot_',qx(-.45*crouch)]]){
-      own[n+s].copy(q).slerp(LO[n+s],gw*(1-airW));const tk=big?1:.45;own[n+s].slerp(n==='thigh_'?qx(-1.0*k*tk):n==='calf_'?qx(1.7*k*tk):qx(-.3*tk),airW)}}
-  const kb=Math.min(1,t/.12);if(kb<1)for(const n in own)own[n].copy(LO[n].clone().slerp(own[n],ease.io(kb)));
-  const still=1-gw;applyPose();const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert(),pelOff=()=>v3(0,lerp(-.4*crouch,bobY(rLoco),gw)*(1-airW),push*still).applyQuaternion(rq.clone().multiply(M));
-  B.pelvis.position.copy(RP.pelvis).add(pelOff());
-  model.updateMatrixWorld(true);NECK.copy(RP.head);B.head.parent.localToWorld(NECK);
-  // arc de marteau : centre de la tête au bout des bras tendus, autour du milieu des épaules
-  let hr=0,target=NECK.clone();
-  if(th!==null){
-    SH.copy(B.upperarm_l.getWorldPosition(tmp)).add(B.upperarm_r.getWorldPosition(new THREE.Vector3())).multiplyScalar(.5);const Sm=model.worldToLocal(SH.clone());
-    const Rr=IK.upperarm_l.L1+IK.upperarm_l.L2+(rev?-.045:.04);let tr=th*Math.PI/180;
-    const gA=Math.asin(THREE.MathUtils.clamp((.24-model.position.y-Sm.y)/Rr,-1,1));tr=Math.max(tr,gA); // ne passe jamais sous le sol
-    const cM=Sm.clone().add(v3(0,Math.sin(tr),Math.cos(tr)).multiplyScalar(Rr));
-    hr=Math.PI/2-tr;const piv=cM.clone().sub(v3(0,.2,0).applyQuaternion(qx(hr)));
-    target.lerp(model.localToWorld(piv),tw);hr*=tw;
-    if(hit&&!dustDone){dustDone=true;const g=model.localToWorld(cM.clone());g.y=0;burst(g)}
-  }
-  if(!hit)dustDone=false;
-  set('head',qx(hr));applyPose();B.pelvis.position.copy(RP.pelvis).add(pelOff());feet(still*(1-airW),heel*(1-airW));
-  model.updateMatrixWorld(true);B.head.position.copy(B.head.parent.worldToLocal(target));B.head.scale.set(1/Math.sqrt(sq.x),sq.x,1/Math.sqrt(sq.x));B.head.updateMatrixWorld(true);
-  // prise « trésor de Zelda » : mains sous la mâchoire, doigts vers le haut, paumes contre la tête
-  const hqM=qx(hr),hp0=B.head.getWorldPosition(new THREE.Vector3());
-  for(const[s,sg]of[['l',1],['r',-1]]){
-    const wristW=hp0.clone().add(v3(sg*GRIP.x,GRIP.y,GRIP.z).applyQuaternion(M.clone().multiply(hqM)));
-    const up=v3(0,1,0).applyQuaternion(hqM),inw=v3(-sg,0,0).applyQuaternion(hqM);
-    const endQ=basisQ(up,inw).multiply(HB[s]).multiply(RW['hand_'+s]);
-    ikChain('upperarm_'+s,'lowerarm_'+s,'hand_'+s,'spine_02',wristW,w,v3(sg*.9,-.5,-.1).normalize(),endQ)}
-  return true;
-}
-let dustDone=false;
 function ikChain(a,b,c,par,TW,w,pole,endQ){
   const u=B[a],l=B[b],h=B[c],A=IK[a],V=THREE.Vector3,Q=THREE.Quaternion;
   model.updateMatrixWorld(true);const Sm=model.worldToLocal(u.getWorldPosition(new V())),Tm=model.worldToLocal(TW.clone());
@@ -239,137 +144,191 @@ function ikChain(a,b,c,par,TW,w,pole,endQ){
   u.quaternion.slerp(pM.invert().multiply(qU),w);l.quaternion.slerp(qU.clone().invert().multiply(qL),w);
   h.quaternion.slerp(qL.clone().invert().multiply(endQ||qL.clone().multiply(RW[b].clone().invert()).multiply(RW[c])),w);
 }
-function ikArm(s,TW,w){const sg=s==='l'?1:-1;ikChain('upperarm_'+s,'lowerarm_'+s,'hand_'+s,'spine_02',TW,w,v3(sg*.8,-.2,-.6).normalize())}
-// repères main au repos (direction de l'os, paume vers le corps)
-const GRIP={x:.24,y:-.12,z:.03},HB={};
+const HB={};
 function basisQ(dir,nrm){const d=dir.clone().normalize(),n=nrm.clone().sub(d.clone().multiplyScalar(nrm.dot(d))).normalize(),b=new THREE.Vector3().crossVectors(d,n);
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(n,d,b))}
-// pieds : plantés (frappe sur place) ou simplement empêchés de passer sous le sol
-const ANK=.093;
-function feet(plantW,heel){model.updateMatrixWorld(true);
-  for(const s of['l','r']){const f=B['foot_'+s],fw=f.getWorldPosition(new THREE.Vector3()),fm=model.worldToLocal(fw.clone());
-    let tg=null,w=0;const pl=FOOT0[s].clone();pl.z+=plantZ;
-    if(plantW>0){tg=fm.clone().lerp(pl,plantW);tg.y=Math.max(tg.y,ANK-model.position.y);w=1}
-    else if(fw.y<ANK-.003&&airW<.5){tg=fm.clone();tg.y=ANK-model.position.y;w=1}
-    if(tg)ikChain('thigh_'+s,'calf_'+s,'foot_'+s,'pelvis',model.localToWorld(tg),w,v3(0,0,1),qx(heel).multiply(RW['foot_'+s]))}}
-// ---------- combo à l'arme : fauche / coup vertical / estoc (startup, active, recovery)
-const lerpV=(a,b,k)=>a.clone().lerp(b,k),lerpN=(a,b,k)=>a.clone().lerp(b,k).normalize(),deg=Math.PI/180;
-let atk=null,pb=0,PLW={p:new THREE.Vector3(),d:v3(0,-1,0)},HELD={p:new THREE.Vector3(),d:v3(0,1,0)};
-function carryGD(r){const G=v3(lerp(.05,0,r)+.03*Math.sin(phase)*gw,lerp(1.08,1.0,r)+bobY(r)*.5,lerp(.36,.42,r)),d=v3(lerp(.72,.15,r),lerp(.52,.2,r),lerp(.45,.97,r)).normalize();return{G,d}}
-const seg=(t,A)=>t<A.s?[0,t/A.s]:t<A.s+A.a?[1,(t-A.s)/A.a]:[2,Math.min(1,(t-A.s-A.a)/A.r)];
-// Move grip off the torso axis before blending adjacent strikes.
-function strikePath(A,i,u,C){
- const p=A.f(i,u,C);
- if(!rev)return p;
- if(A===ATK[2]){
-   const w=i===0?ease.out(u):1,drive=i===0?0:i===1?ease.out(u):1;
-   p.G.x=lerp(C.G.x,lerp(-.34,-.16,drive),w);
-   p.G.z=lerp(C.G.z,lerp(.21,.64,drive),w);
-   p.d.set(.34,-.035,1).normalize().lerp(C.d,1-w).normalize()
- }else if(A===ATK[0]){
-   const swing=i===0?0:i===1?ease.io(u):1;
-   p.G.set(lerp(-.39,.42,swing),1.08+.085*Math.cos(Math.PI*swing),.39+.14*Math.sin(Math.PI*swing));
-   p.d.set(Math.sin(lerp(-1.75,1.86,swing)), -.08,Math.cos(lerp(-1.75,1.86,swing))).normalize()
-   if(!i){p.G.lerp(C.G,1-ease.io(u));p.d.lerp(C.d,1-ease.io(u)).normalize()}
+// Le Guet • all action channels are in model space.
+// seconds, sink, pitch, twist, lateral load, grip XYZ, spear yaw/elevation, left reach, drive
+const cuts=[
+ {name:'Entaille',hit:.24,chain:.34,keys:[
+ [.12,.14,.12,-.64,-.083,-.52,1.26,.14,-1.34,.32,.28,0],
+ [.18,.17,.18,-.56,-.075,-.56,1.18,.27,-1.22,.19,.32,0],
+ [.24,.12,.32,.26,.04,-.16,1.06,.64,.04,-.17,-.27,.14],
+ [.33,.11,.24,.86,.06,.36,1.02,.52,1.48,-.31,-.34,.21],
+ [.44,.08,.19,.69,.054,.23,.98,.46,1.27,-.32,-.24,.21],
+ [.71]]},
+ {name:'Revers montant',hit:.225,chain:.34,keys:[
+ [.105,.24,.37,.74,.07,.29,.74,.49,1.14,-.47,-.28,0],
+ [.16,.26,.4,.55,.06,.17,.71,.56,.81,-.44,-.21,0],
+ [.225,.14,.19,-.12,-.03,-.21,1.09,.61,-.08,.12,.22,.11],
+ [.325,.045,-.16,-.71,-.06,-.53,1.61,.26,-.96,.98,.37,.18],
+ [.42,.067,-.12,-.68,-.06,-.55,1.52,.23,-1.07,.88,.36,.18],
+ [.68]]},
+ {name:'Percée',hit:.31,chain:.52,keys:[
+ [.14,.18,.04,-.55,-.075,-.45,1.08,-.12,.15,.06,.42,0],
+ [.23,.21,.08,-.6,-.08,-.43,1.04,-.12,.21,.02,.47,0],
+ [.31,.185,.49,.59,.075,-.19,1.05,.72,.24,-.05,-.36,.51],
+ [.39,.2,.53,.74,.079,-.16,1.03,.76,.25,-.06,-.44,.58],
+ [.53,.16,.34,.36,.04,-.27,1.04,.47,.23,.02,-.21,.58],
+ [.84]]},
+ {name:'Ricochet',hit:.73,keys:[
+ [.18,.18,.22,-.13,-.04,-.71,1.24,.06,-1,.91,.26,0],
+ [.32,.08,-.14,-.21,-.055,-.81,1.32,-.08,-1,1.49,.28,0],
+ [.465,.055,-.32,-.16,-.05,-.81,1.32,-.08,-1,1.49,.3,0],
+ [.58,.25,.64,.08,.03,-.81,1.32,-.08,-1,1.49,.42,.18],
+ [.73,.29,.81,.12,.04,-.81,1.32,-.08,-1,1.49,.48,.21],
+ [.89,.24,.51,.08,.03,-.81,1.32,-.08,-1,1.49,.4,.21],
+ [1.12,.09,-.08,0,0,-.81,1.32,-.08,-1,1.49,.29,.21],
+ [1.24,.21,.19,0,0,-.81,1.32,-.08,-1,1.49,.26,.21],
+ [1.56]]}
+]
+const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>clamp(x)**2*(3-2*clamp(x)),ramp=(x,a,b)=>smooth((x-a)/(b-a))
+let focus=0,elapsed=0,cycle=0,speed=0,yaw=0,turn=0,active=null,queue=null,gap=0,stop=0,last=null
+function begin(id){
+ active={id,t:0,source:last?.slice()||null,drive:0,hit:false}
+ queue=null
+}
+function request(id){
+ if(!ready||paused)return
+ choose('free')
+ if(!active)begin(id)
+ else if(active.id!==3)queue=id===3?3:(active.id+1)%3
+}
+el('atk').onpointerdown=()=>request(0)
+el('go').onpointerdown=()=>request(3)
+function sample(a,base){
+ let prev=[0,...(a.source||base).slice(0,10),0]
+ for(let next of cuts[a.id].keys){
+  if(next.length===1)next=[next[0],...base.slice(0,10),prev[11]]
+  if(a.t<=next[0]){
+   const f=(a.t-prev[0])/(next[0]-prev[0])
+   const k=lerp(f,smooth(f),next[0]-prev[0]<.105?.34:1)
+   return next.slice(1).map((x,i)=>lerp(prev[i+1],x,k))
+  }
+  prev=next
  }
- return p
+ return base
 }
-const ATK=[
- {n:'fauche',s:.16,a:.1,r:.34,hit:.5,f(i,u,C){let ph,tw,cr;if(i===0){const e=ease.out(u);ph=lerp(-30,-120,e);tw=lerp(0,-.6,e);cr=.2*e}else if(i===1){const e=ease.io(u);ph=lerp(-120,100,e);tw=lerp(-.6,.7,e);cr=.3}else{ph=100;tw=.7;cr=.3}
-   const a=ph*deg;return{G:v3(Math.sin(a)*.45,.98,Math.cos(a)*.45),d:v3(Math.sin(a),-.08,Math.cos(a)),lean:.08,tw,cr,step:0}}},
- {n:'vertical',s:.2,a:.09,r:.42,hit:.99,ground:true,f(i,u,C){let a,lean,cr;if(i===0){const e=ease.out(u);a=lerp(70,135,e);lean=lerp(0,-.4,e);cr=lerp(0,-.05,e)}else if(i===1){const e=u*u*u;a=lerp(135,-48,e);lean=lerp(-.4,.6,e);cr=lerp(-.05,.6,e)}else{a=-48;lean=.6;cr=.6}
-   a*=deg;const d=v3(0,Math.sin(a),Math.cos(a));return{G:v3(0,1.3,.05).addScaledVector(d,.45),d,lean,tw:0,cr,step:0}}},
- {n:'estoc',s:.14,a:.08,r:.36,hit:.6,f(i,u,C){const P0=v3(.05,1.05,-.1),P1=v3(0,1.08,.7);if(i===0){const e=ease.out(u);return{G:lerpV(C.G,P0,e),d:lerpN(C.d,v3(0,0,1),e),lean:lerp(0,-.12,e),tw:lerp(0,-.3,e),cr:.1*e,step:0}}
-   if(i===1){const e=ease.out(u);return{G:lerpV(P0,P1,e),d:v3(0,-.03,1),lean:lerp(-.12,.4,e),tw:lerp(-.3,.1,e),cr:.25,step:.45/this.a}}return{G:P1,d:v3(0,-.03,1),lean:.4,tw:.1,cr:.25,step:0}}}];
-function attack(){if(!ready||paused||t>=0||pending)return;if(!atk){atk={id:0,t:0,q:false,hd:false};swish()}else if(atk.t>ATK[atk.id].s*.5)atk.q=true}
-document.getElementById('atk').addEventListener('pointerdown',e=>{e.preventDefault();attack()});addEventListener('keydown',e=>{if(e.code==='KeyJ')attack()});
-function attackPose(dt,r){
-  const before=atk.t;atk.t+=dt;let A=ATK[atk.id];
-  if(atk.q&&atk.t>=A.s+A.a+.05){atk={from:rev?atk.last:null,id:(atk.id+1)%3,t:0,q:false,hd:false};A=ATK[atk.id];swish()}
-  if(atk.t>=A.s+A.a+A.r){atk=null;return false}
-  const C=carryGD(r),[i,u]=seg(atk.t,A),P=strikePath(A,i,u,C),kA=(rev&&atk.from?1:Math.min(1,atk.t/(rev?.105:.05)))*(i===2?1-ease.io(u):1);
-  if(rev){
-   if(atk.from&&i===0){
-     const x=ease.io(u),from=atk.from,to=strikePath(A,0,1,C);
-     P.G=lerpV(from.G,to.G,x);P.G.y+=.13*Math.sin(Math.PI*u);
-     P.d=from.d.clone().applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(from.d.clone().normalize(),to.d.clone().normalize()),x));
-     for(const k of ['lean','tw','cr'])P[k]=lerp(from[k],to[k],x)
-   }
-   if(i===2){const recoil=Math.sin(Math.PI*Math.min(1,u*2.7))*(1-u);
-     P.G.y+=recoil*(atk.id===1?.095:.03);P.tw+=recoil*(atk.id===0?.12:.035);P.lean-=recoil*.075}
-   atk.last=P;
-   if(atk.id===2){const progress=t=>ease.io(THREE.MathUtils.clamp((t-A.s)/A.a,0,1)),ds=.45*(progress(atk.t)-progress(before));
-     model.position.x+=Math.sin(yaw)*ds;model.position.z+=Math.cos(yaw)*ds}
+const world=p=>model.localToWorld(p.clone()),anchors={}
+function tick(dt){
+ if(stop>0){stop-=dt;return}
+ elapsed+=dt;gap-=dt
+ focus=lerp(focus,active||auto==='slam'||auto==='combo'?.46:0,1-Math.exp(-7*dt))
+ if(!active&&gap<=0&&['slam','combo'].includes(auto))begin(auto==='slam'?3:0)
+ if(active){
+  const a=active,c=cuts[a.id];a.t+=dt
+  if(a.t>=c.hit&&!a.hit){
+   a.t=c.hit;a.hit=true;stop=[.042,.048,.079,.095][a.id]
+   if(a.id===3){thump();burst(world(v3(0,0,1.72)))}else thud(a.id===2?.55:.31)
   }
-  if(i===1&&u>=A.hit&&!atk.hd||i===2&&!atk.hd){atk.hd=true;const tip=model.localToWorld(P.G.clone().addScaledVector(P.d.clone().normalize(),1.37));
-    if(A.ground){tip.y=0;burst(tip);freeze=rev?.082:.1;trauma=Math.min(1,trauma+.7);thump()}else{freeze=rev?.038:.06;trauma=Math.min(1,trauma+.35);thud(.5)}sq.x=1}
-  if(!rev&&P.step&&i===1){model.position.x+=Math.sin(yaw)*P.step*dt;model.position.z+=Math.cos(yaw)*P.step*dt}
-  for(const n of['spine_01','spine_02'])own[n].copy(LO[n]).slerp(qy(P.tw*.5).multiply(qx(P.lean*.5)),kA);
-  for(const[s,k]of[['l',1],['r',.75]])for(const[n,q]of[['thigh_',qx(-.55*P.cr)],['calf_',qx(1.0*P.cr)],['foot_',qx(-.45*P.cr)]])own[n+s].copy(LO[n+s]).slerp(q.slerp(LO[n+s],gw),kA);
-  applyPose();const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert();
-  B.pelvis.position.copy(RP.pelvis).add(v3(0,lerp(-.25*P.cr*kA,bobY(r),gw),0).applyQuaternion(rq));feet((1-gw)*kA,0);if(gw>.3)steps(r);
-  holdWeapon(lerpV(C.G,P.G,kA),lerpN(C.d,P.d,kA));return true}
-function holdWeapon(G,d){
-  const Gw=model.localToWorld(G.clone()),dw=d.clone().normalize().applyQuaternion(model.quaternion);HELD.p.copy(Gw);HELD.d.copy(dw);
-  if(pb>.001){Gw.lerp(PLW.p,pb);dw.lerp(PLW.d,pb).normalize()}
-  arrow.position.copy(Gw);arrow.quaternion.setFromUnitVectors(v3(0,0,1),dw);
-  const dm=dw.clone().applyQuaternion(model.quaternion.clone().invert());
-  for(const[s,sg,off]of[['l',1,.2],['r',-1,-.32]]){
-    let f=v3(0,-.35,1);f.sub(dm.clone().multiplyScalar(f.dot(dm))).normalize(); // doigts : vers l'avant-bas, perpendiculaires à la hampe
-    const palm=new THREE.Vector3().crossVectors(dm,f).multiplyScalar(-sg);
-    const endQ=basisQ(f,palm).multiply(HB[s]).multiply(RW['hand_'+s]);
-    const wrist=Gw.clone().addScaledVector(dw,off).addScaledVector(f.clone().applyQuaternion(model.quaternion),-.08);
-    ikChain('upperarm_'+s,'lowerarm_'+s,'hand_'+s,'spine_02',wrist,1,v3(sg*.7,-.7,-.1).normalize(),endQ)}}
-function plantedWeapon(){const p=HELD.p.clone().lerp(PLW.p,pb),d=HELD.d.clone().lerp(PLW.d,pb).normalize();arrow.position.copy(p);arrow.quaternion.setFromUnitVectors(v3(0,0,1),d)}
-function swish(){try{AC=AC||new AudioContext();const t=AC.currentTime,b=AC.createBuffer(1,AC.sampleRate*.22,AC.sampleRate),dd=b.getChannelData(0);for(let i=0;i<dd.length;i++)dd[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/dd.length);
-  const n=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();f.type='bandpass';f.Q.value=2;f.frequency.setValueAtTime(400*vr(),t);f.frequency.exponentialRampToValueAtTime(1800,t+.18);g.gain.value=.35;n.buffer=b;n.connect(f).connect(g).connect(AC.destination);n.start(t)}catch(e){}}
-// ---------- boucle
-function update(dt){
-  if(!ready)return;
-  time+=dt;
-  if(freeze>0){freeze-=dt;if(rev)return;B.head.position.x+=(Math.random()-.5)*.02;return}
-  if(!atk&&t<0&&!pending){wait-=dt;if(wait<=0){if(auto==='combo')attack();if(auto==='slam')strike()}}
-  else {wait=.7;if(atk&&auto==='combo'&&atk.id<2)atk.q=true}
-  if(rev)B.head.position.copy(RP.head);
-  sq.v+=(-(sq.x-1)*320-sq.v*11)*dt;sq.x+=sq.v*dt;if(t<0)B.head.scale.setScalar(1);
-  const slamT=$('tGrab')+$('tLift')+$('tHold'),lockA=atk&&atk.id===1&&atk.t>ATK[1].s,r=loco(dt,t>=0&&t>slamT&&t<slamT+$('tSlam')+(rev?.36:.7)||lockA);
-  if(pending){pending=false;t=0;impacted=false;big=r>.45;hopped=big;jumping=big;if(big){const T=$('tGrab')+$('tLift')+$('tHold')+$('tSlam');vy=GRAV*T/2;jy=0}}
-  if(jumping||jy>0){vy-=GRAV*dt;jy=Math.max(0,jy+vy*dt);if(jy===0&&vy<0)jumping=false}model.position.y=jy;airW=lerp(airW,jumping?1:0,1-Math.exp(-14*dt));
-  for(const n in own)own[n].identity();
-  rLoco=r;locoOwn(r);for(const n in own)LO[n].copy(own[n]);
-  pb=lerp(pb,t>=0?1:0,1-Math.exp(-(t>=0?14:5)*dt));
-  if(t>=0&&strikePose(dt)){plantedWeapon();return}
-  if(atk&&attackPose(dt,r))return;
-  applyPose();locoBob(r);feet(0,0);
-  if(rev&&gw>.01){
-    // Stance travels one stride in half a cycle. Shorten stance for flight in run.
-    const stride=lerp(.55,.95,r), stance=lerp(.5,.32,r), reach=stride*stance;
-    for(const [side,off] of [['l',0],['r',.5]]){
-      const p=(phase/(2*Math.PI)+off+.75)%1,u=Math.max(0,(p-stance)/(1-stance));
-      const goal=FOOT0[side].clone();
-      goal.z+=gw*(p<stance?reach-2*stride*p:reach*(2*ease.io(u)-1));
-      goal.y=ANK+gw*lerp(.095,.305,r)*Math.sin(Math.PI*u)**2;
-      ikChain('thigh_'+side,'calf_'+side,'foot_'+side,'pelvis',model.localToWorld(goal),gw,v3(0,0,1),qx(gw*.35*Math.sin(2*Math.PI*u)).multiply(RW['foot_'+side]))
-    }
-  }
-  steps(r);const C=carryGD(r);holdWeapon(C.G,C.d);
+  if(a.t>=c.chain&&(queue!==null||(auto==='combo'&&a.id<2)))begin(queue??a.id+1)
+  else if(a.t>=c.keys.at(-1)[0]){active=null;gap=.58}
+ }
+ const I=input(),target=active?0:auto==='run'?3.88:auto==='walk'?1.16:I.m<.13?0:I.m<.71?1.16*I.m/.71:lerp(1.16,3.88,(I.m-.71)/.29)
+ speed+=(target-speed)*(1-Math.exp(-dt*(active?23:target>speed?8:13)))
+ if(speed<.008)speed=0
+ let diff=0
+ if(I.m>.13&&!active&&auto==='free'){
+  const ang=ctl.getAzimuthalAngle()+Math.atan2(I.x,I.y)-yaw
+  diff=Math.atan2(Math.sin(ang),Math.cos(ang))
+  yaw+=diff*(1-Math.exp(-dt*13))
+ }
+ turn=lerp(turn,diff,1-Math.exp(-dt*9))
+ model.rotation.y=yaw
+ const run=ramp(speed,1.17,3.8),move=ramp(speed,0,.7),period=lerp(1.06,.53,run)
+ cycle+=dt/period*Math.min(1,speed/.64)
+ const p=cycle%1,phi=p*2*Math.PI,beat=2*p%1
+ const scan=elapsed%5.6,look=.54*(ramp(scan,1.4,1.62)-ramp(scan,2.38,2.95))-.23*(ramp(scan,3.8,4.2)-ramp(scan,4.4,4.62))
+ const sway=Math.cos(phi-1.42),lift=Math.sin(beat*Math.PI),still=1-move
+ const base=[
+ .078+.011*Math.sin(elapsed*2.3)*still+move*(.061*Math.cos(beat*6.283-1.1)+.035*run-.119*run*lift**3),
+ .078+move*(.065+.36*run+.039*Math.cos(phi*2))-.041*still*Math.cos(elapsed*1.6),
+ -.18*still+.25*move*Math.cos(phi-.42)+look*.18,
+ -.046*still+.064*move*sway,
+ -.47-.05*run,1.04+.04*Math.cos(phi*2-.5)*move+.024*Math.sin(elapsed*1.9),
+ .09+.29*move*Math.cos(phi-.39),-.17+.09*move*sway,
+ .74-.8*move+.16*move*Math.cos(phi-.55),.18-.48*move*Math.cos(phi-.34),0]
+ const pose=active?sample(active,base):base
+ last=pose
+ const [sink,lean,tw,shift,x,y,z,az,elev,reach,drive]=pose
+ let travel=speed*dt
+ if(active){travel+=drive-active.drive;active.drive=drive}
+ model.position.x+=Math.sin(yaw)*travel;model.position.z+=Math.cos(yaw)*travel
+ const skull=active?.id===3,t=active?.t||0
+ const effort=active?ramp(t,0,.1)*(1-ramp(t,cuts[active.id].keys.at(-2)[0],cuts[active.id].keys.at(-1)[0])):0
+ for(const q of Object.values(own))q.identity()
+ set('pelvis',qy(tw*.29-.14*move*Math.cos(phi)).multiply(qz(-shift*.83)))
+ set('spine_01',qx(lean*.53).multiply(qy(tw*.37)))
+ set('spine_02',qy(tw*.34).multiply(qx(lean*.47)).multiply(qz(shift*.65-.11*turn)))
+ const aim=qy((look*still+.35*turn)*(1-effort)+.17*tw).multiply(qx(.085+lean*.12+.05*Math.sin(phi*2-.65)*move)).multiply(qz(-.095*still+.11*look))
+ set('head',own.spine_02.clone().invert().multiply(own.spine_01.clone().invert()).multiply(own.pelvis.clone().invert()).multiply(aim))
+ applyPose()
+ const rootInv=B.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(model.quaternion)
+ B.pelvis.position.add(v3(shift,-sink,effort*.05).applyQuaternion(rootInv))
+ model.updateMatrixWorld(true)
+ for(const [side,sign] of [['l',1],['r',-1]]){
+  const h=(p+(sign<0?.5:0))%1,duty=lerp(.59,.325,run),u=clamp((h-duty)/(1-duty)),arc=Math.sin(Math.PI*u)
+  const half=speed*period*duty*.5
+  const foot=FOOT0[side].clone()
+  foot.x+=sign*(.041+.078*effort-.038*move)
+  foot.y=.094+move*(.138+.255*run)*arc**2*(1+.28*Math.cos(Math.PI*u))
+  foot.z+=sign*(.085*still+.15*effort)+(h<duty?half-speed*period*h:lerp(-half,half,smooth(u)))
+  const goal=world(foot)
+  if(h<duty&&move>.6){
+   if(!anchors[side]){anchors[side]=goal.clone();puff(goal,run>.4?6:2);thud(.065+.09*run)}
+   goal.lerp(anchors[side],ramp(move,.6,1)*(1-ramp(Math.abs(turn),.12,.7))*(1-ramp(h/duty,.83,1)))
+  }else anchors[side]=null
+  ikChain('thigh_'+side,'calf_'+side,'foot_'+side,'pelvis',goal,1,v3(sign*.16,0,1),qy(sign*.12).multiply(qx(move*arc*(.54+.35*run)*Math.cos(Math.PI*u))).multiply(RW['foot_'+side]))
+ }
+ const dir=v3(Math.sin(az)*Math.cos(elev),Math.sin(elev),Math.cos(az)*Math.cos(elev)),grip=v3(x,y,z)
+ arrow.position.copy(world(grip))
+ arrow.quaternion.setFromUnitVectors(v3(0,0,1),dir.clone().applyQuaternion(model.quaternion))
+ const neck=model.worldToLocal(B.head.getWorldPosition(new THREE.Vector3()))
+ let center=neck.clone().add(v3(0,.204,0).applyQuaternion(aim))
+ const grasp=skull?ramp(t,.095,.275)*(1-ramp(t,1.24,1.44)):0
+ if(skull){
+  const home=center.clone(),wind=v3(0,2.13,.14),release=v3(0,1.41,.84),floor=v3(0,.26,1.72),catchAt=v3(0,1.9,.46)
+  if(t<.465)center.lerp(wind,ramp(t,.27,.465))
+  else if(t<.58){const u=(t-.465)/.115;center.copy(wind).lerp(release,u*u);center.z+=.14*Math.sin(Math.PI*u)}
+  else if(t<.73){const u=(t-.58)/.15;center.copy(release).lerp(floor,u);center.y+=.08*u*(1-u)}
+  else if(t<1.12){const u=(t-.73)/.39;center.copy(floor).lerp(catchAt,u);center.y+=2.38*u*(1-u)}
+  else center.copy(catchAt).lerp(home,ramp(t,1.12,1.27))
+  const spin=qx(2*Math.PI*clamp((t-.58)/.54)).multiply(aim)
+  B.head.position.copy(B.head.parent.worldToLocal(world(center.clone().sub(v3(0,.204,0).applyQuaternion(spin)))))
+  B.head.quaternion.copy(D.spine_02.clone().multiply(RW.spine_02).invert().multiply(spin).multiply(RW.head))
+ }
+ for(const [s,k] of [['l',1],['r',-1]]){
+  const hand=k<0?grip.clone():v3(.465+.12*effort,.83+Math.abs(reach)*.57+.12*run,.17+(reach-.17)*(.69+.31*effort))
+  const palm=center.clone();palm.x=k*.244;palm.y-=.088;palm.z-=.055
+  if(skull&&t>.58&&t<1.12)palm.lerp(v3(k*.34,1.04,.57),ramp(t,.58,.7)*(1-ramp(t,.86,1.12)))
+  hand.lerp(palm,grasp)
+  const axis=k<0?v3(0,-1,0).addScaledVector(dir,dir.y).normalize():v3(0,-.82,.38).normalize()
+  axis.lerp(v3(0,.94,.33),grasp).normalize()
+  const end=basisQ(axis,v3(-k,0,0)).multiply(HB[s]).multiply(RW['hand_'+s])
+  ikChain('upperarm_'+s,'lowerarm_'+s,'hand_'+s,'spine_02',world(hand.addScaledVector(axis,-.08)),1,v3(k*.7,-.65,-.52).normalize(),end)
+ }
+ const detach=skull?ramp(t,.1,.29)*(1-ramp(t,1.26,1.53)):0
+ const actual=B.hand_r.localToWorld(v3(0,.08,0))
+ arrow.position.lerp(actual,1-detach)
+ if(skull){
+  if(!active.park)active.park=world(v3(-.81,1.32,-.08))
+  arrow.position.lerp(active.park,detach)
+ }
+ modeEl.textContent=active?cuts[active.id].name+(stop>0?' · Impact':''):speed>.04?(run>.45?'Course':'Marche')+' · '+speed.toFixed(1)+' m/s':'Aux aguets'
 }
-const clock=new THREE.Clock(),prev=new THREE.Vector3();let paused=false;const pz=document.getElementById('pz');
-const togglePause=()=>{paused=!paused;pz.textContent=paused?'▶':'❚❚';pz.classList.toggle('on',paused)};
-pz.addEventListener('pointerdown',e=>{e.preventDefault();togglePause()});addEventListener('keydown',e=>{if(e.code==='KeyP'||e.code==='Escape')togglePause()});
-R.setAnimationLoop(()=>{const dt0=Math.min(clock.getDelta(),.05);if(paused){ctl.update();R.render(S,cam);return}const dt=dt0*rate;update(dt);
-  if(atk)modeEl.textContent=(atk.id+1)+' / 3  ·  '+ATK[atk.id].n;
-  if(t>=0)modeEl.textContent=impacted?'Impact · reprise':'Crâne · armé';
-  if(freeze>0)modeEl.textContent='Impact';
-  if(model){grid.position.set(Math.round(model.position.x/2)*2,.003,Math.round(model.position.z/2)*2);ground.position.set(model.position.x,0,model.position.z)}
-  if(model){const tg=v3(model.position.x,1.22,model.position.z),dl=tg.clone().sub(ctl.target);cam.position.add(dl);ctl.target.copy(tg);ctl.update();
+const clock=new THREE.Clock()
+R.setAnimationLoop(()=>{
+ const dt=Math.min(.066,clock.getDelta())*rate
+ if(!ready||paused){ctl.update();R.render(S,cam);return}
+ for(let left=dt;left>0;left-=1/90)tick(Math.min(left,1/90))
+ ground.position.copy(model.position);grid.position.set(Math.round(model.position.x/2)*2,.003,Math.round(model.position.z/2)*2)
+  if(model){const tg=v3(model.position.x+focus*Math.sin(yaw),1.22,model.position.z+focus*Math.cos(yaw)),dl=tg.clone().sub(ctl.target);cam.position.add(dl);ctl.target.copy(tg);ctl.update();
     sun.position.set(model.position.x+3,6,model.position.z+4);sun.target.position.copy(model.position)}
   puffUpd(dt);
   if(dustT>=0){dustT+=dt;for(let i=0;i<N;i++){const v=dv[i];v[1]-=9*dt;dp[i*3]+=v[0]*dt;dp[i*3+1]=Math.max(.02,dp[i*3+1]+v[1]*dt);dp[i*3+2]+=v[2]*dt;v[0]*=.94;v[2]*=.94}
     dg.attributes.position.needsUpdate=true;dust.material.opacity=Math.max(0,1-dustT/1.2);ring.material.opacity=Math.max(0,.8-dustT/3);ring.scale.setScalar(1+dustT*2);if(dustT>3)dustT=-1}
-  if(freeze<=0)trauma=Math.max(0,trauma-1.6*dt);fovK=Math.max(0,fovK-dt/.12);const sh=RM?0:trauma*trauma*$('shake')/.12,tt=performance.now()/1000*25;
-  const ox=.12*sh*(Math.sin(tt*1.7)+.5*Math.sin(tt*3.1)),oy=.1*sh*(Math.sin(tt*2.3)+.5*Math.sin(tt*4.3)),rz=.025*sh*(Math.sin(tt*1.3)+.5*Math.sin(tt*2.9));
-  cam.fov=45-4*fovK;cam.updateProjectionMatrix();cam.position.x+=ox;cam.position.y+=oy;cam.rotation.z+=rz;R.render(S,cam);cam.position.x-=ox;cam.position.y-=oy;cam.rotation.z-=rz});
+
+  R.render(S,cam)
+})
 }
 </script></body></html>
-
