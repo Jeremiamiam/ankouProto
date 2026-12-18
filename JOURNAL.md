@@ -74,6 +74,21 @@ tete_marche                   ok      5.8cm@0.92                 ok             
 tete_course                   ok      2.7cm@2.83                 ok                ok      0.5cm@2.98     128.0  @2.85                 ok                ok                ok                ok
 ```
 
+## 18/12/2026, 9 h 30 — Port vivant de la flèche (séance manuelle, demande de Jérémy)
+
+**Demandé** : la flèche glisse en course et il la remonte à l'arrêt en deux temps (pas les deux mains ensemble) ; parfois, après une attaque, il la met sur l'autre épaule tenue d'une main ; parfois, à l'arrêt, il se repose, flèche posée au sol tenue d'une main.
+
+**Changé** (`web/index.html`, état `CS`, `carryState`, `carryFrame`, `carryHands2`, `armTo`)
+- **Glisse** : en course, la hampe descend dans les mains (jusqu'à 11 cm en ≈ 3 s, irrégulier selon la foulée).
+- **Remontée en trois temps** à l'arrêt (≈ 1,1 s) : la main gauche pousse la hampe vers l'épaule pendant que la droite se desserre et l'épaule hausse (0–0,38 s) · la droite reprend (0,45–0,78 s) · la gauche redescend à sa place (0,82–1,12 s).
+- **Épaule gauche à une main** : après une attaque, 40 % de chances de passer à gauche (60 % de revenir à droite ensuite). Passage par-dessus la tête en 0,65 s, relais de main sans cassure ; coude le long du corps (port en baluchon), l'autre bras pend et balance.
+- **Repos** : après 5,5 s immobile, 65 % de chances (une fois par arrêt) de planter la pointe au sol à droite (ou à gauche), une main sur la hampe, l'autre bras pend, le buste s'appuie vers la flèche ; petit bruit sourd et poussière. Repart en 0,6 s dès qu'on bouge.
+- Pas de hasard pendant le banc : opérations `side` et `rest` pour forcer ces états. `QA.run('port')` lance seulement les scénarios qui commencent par « port ».
+- Bras : fonction `armTo` (prise de main dosée sans changer le choix du coude) et `turnK` (rotation de main qui garde son sens, plus de bascule à 180°).
+- Banc : 4 scénarios `port_remonte`, `port_gauche`, `port_repos`, `port_repos_gauche` (saccades ≤ 12,6) ; tous les autres scénarios identiques.
+
+**À surveiller** : la flèche frôle encore la tête pendant le passage d'épaule (≤ 4 cm) ; la prise de la main au repos (pouce vers le bas) pourrait être retournée.
+
 ## 18/12/2026, 8 h 45 — Passe caméra (séance manuelle, à la demande de Jérémy)
 
 **Constat** : sur téléphone en portrait, l'objectif « 200 mm » (7° vertical) ne laissait que ≈ 3 m de large autour du perso ; caméra centrée sur le perso (rien devant en course), suivi vertical aussi raide que l'horizontal, recentrage seulement à l'arrêt.

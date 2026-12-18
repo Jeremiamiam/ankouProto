@@ -289,7 +289,7 @@ function locoOwn(r){
   set('pelvis',PQ); // la hanche d'appui monte, celle de la jambe libre tombe
   set('spine_01',qx(lean*.6).multiply(qz(-roll*Sl*1.25))); // le buste rattrape l'équilibre avec retard
   const ctr=lerp(.15,.27,r)*g; // les épaules tournent contre le bassin
-  set('spine_02',qy(-ctr*Math.sin(P-.15)).multiply(qx(lean*.4-lag2*1.1)).multiply(qz(-roll*Sl*.35)));
+  set('spine_02',qy(-ctr*Math.sin(P-.15)).multiply(qx(lean*.4-lag2*1.1)).multiply(qz(-roll*Sl*.35-.07*CS.shr+CS.lean)));
   set('head',qy((ctr-tw)*S*.85).multiply(qx(-lean*.5-lag*lerp(2.2,1.6,r))).multiply(qz(roll*Math.sin(P-.6)*.9))); // regard stable, la tête suit en retard
   const PQi=PQ.clone().invert(),add=lerp(.09,.13,r)*g,toe=.08;
   for(const[s,off,sg]of[['l',0,-1],['r',Math.PI,1]]){const p=P+off;
@@ -447,6 +447,57 @@ function carryHands(){if(HK2>.3||t>=0||!PI0)return;const {Qa,G}=CP;
     const wl=v3(0,0,o.z+h.z-(PORT.ax||0)-DYN.ax*.35).add(o.rel.clone().applyQuaternion(R)),wm=G.clone().add(wl.applyQuaternion(Qa)),qm=Qa.clone().multiply(R).multiply(o.q);
     armIK(s,sg,model.localToWorld(wm),1,qm)}}
 let CP=null;const DYN={roll:0,ax:0,pitch:0};
+/* ---------- port vivant : la flèche glisse en course et se remonte en trois temps, épaule gauche à une main, repos pointe plantée */
+const CS={slip:0,rh:-1,rhS:0,side:0,sw:0,rest:0,restTg:0,restDone:false,idle:0,shr:0,lean:0,planted:false};
+const smt01=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
+const mirV=v=>v3(-v.x,v.y,v.z),mirQ=q=>new THREE.Quaternion(q.x,-q.y,-q.z,q.w);
+const RA=[.38,.45,.78,.82,1.12]; /* remontée : pousse (gauche) · pause · reprise (droite) · pause · la main gauche redescend */
+function carryState(dt){const moving=speed>.15||input().m>.12,busy=t>=0||atk||JP.on||jumping||falling;
+  CS.idle=moving||busy?0:CS.idle+dt;
+  if(gw>.5&&rLoco>.55&&CS.sw<.05&&CS.rh<0)CS.slip=Math.min(.11,CS.slip+dt*(.02+.025*rLoco)*(.6+.8*Math.abs(Math.sin(phase*.37)))); /* la hampe descend dans les mains à chaque foulée */
+  if(CS.rh<0&&CS.slip>.035&&speed<.5&&!busy&&CS.rest<.01){CS.rh=0;CS.rhS=CS.slip}
+  if(CS.rh>=0){CS.rh+=dt;const uA=smt01(CS.rh/RA[0]);CS.slip=CS.rhS*(1-uA);CS.shr=Math.sin(Math.PI*Math.min(1,CS.rh/RA[0]));if(CS.rh>RA[4]){CS.rh=-1;CS.slip=0;CS.shr=0}}
+  if(busy||moving){CS.restTg=0;if(moving)CS.restDone=false}
+  if(CS.idle>5.5&&!CS.restDone&&CS.rh<0){CS.restDone=true;if(QA?CS.qaRest:Math.random()<.65)CS.restTg=1}
+  const rT=CS.restTg?1/.95:1/.6;CS.rest=CS.restTg?Math.min(1,CS.rest+dt*rT):Math.max(0,CS.rest-dt*rT);
+  if(CS.rest>.98&&!CS.planted){CS.planted=true;thud(.25);trauma=Math.min(1,trauma+.06);const p=model.localToWorld(v3(-.44,0,.34));p.y=GY+.03;puff(p,7)}if(CS.rest<.5)CS.planted=false;
+  CS.sw=CS.side?Math.min(1,CS.sw+dt/.65):Math.max(0,CS.sw-dt/.65);
+  const e=smt01(CS.sw);CS.lean=lerp(CS.lean,.06*smt01(CS.rest)*(1-2*e),1-Math.exp(-6*dt))}
+function restFrame(){const d=v3(-.12,-1,.06).normalize(),base=v3(-.44,-.07,.34);return{G:base.clone().addScaledVector(d,-1.3),d,roll:PORT.roll}}
+function carryFrame(CPf){const e=smt01(CS.rest),Rf=restFrame();
+  let G=CPf.G.clone().addScaledVector(CPf.d,-CS.slip),d=CPf.d.clone(),roll=PORT.roll+DYN.roll*(1-e);
+  G.y+=.03*CS.shr;
+  if(e>0){G.lerp(Rf.G,e);G.y+=.35*Math.sin(Math.PI*e);G.z+=.3*Math.sin(Math.PI*e);d=slerpV(d.normalize(),Rf.d,e);roll=lerp(roll,Rf.roll,e)}
+  const m=smt01(CS.sw);if(m>0){const G2=mirV(G),d2=mirV(d);G.lerp(G2,m);G.y+=.45*Math.sin(Math.PI*m);G.z+=.3*Math.sin(Math.PI*m);d=slerpV(d.normalize(),d2.normalize(),m);roll=lerp(roll,-roll,m)}
+  d.normalize();const Qa=arrowQm(d).multiply(new THREE.Quaternion().setFromAxisAngle(v3(0,0,1),roll*deg));return{G,d,roll,Qa}}
+function sockR(s,F,zx=0,lift=0){const h=PORT[s],o=PI0[s],Rq=new THREE.Quaternion().setFromAxisAngle(v3(0,0,1),h.th*deg).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(h.rx*deg,h.ry*deg,h.rz*deg,'YXZ')));
+  const rel=o.rel.clone().applyQuaternion(Rq),wl=v3(0,0,o.z+h.z-(PORT.ax||0)-DYN.ax*.35+zx).add(rel).add(rel.clone().setZ(0).normalize().multiplyScalar(lift));
+  return{p:F.G.clone().add(wl.applyQuaternion(F.Qa)),q:F.Qa.clone().multiply(Rq).multiply(o.q)}}
+function hangT(s){const sg=s==='l'?1:-1,sw=Math.sin(phase-.3)*.16*gw*(1-rLoco*.4);return v3(sg*.3,.8,.04+(s==='l'?sw:-sw))}
+function armTo(s,sg,pw,q,hold,pole){ /* bras vers une cible ; hold règle la prise de la main (0 = main dans l'axe de l'avant-bras) ; pole imposé ou choisi */
+  const go=(qq,po)=>{if(po)ikChain('upperarm_'+s,'lowerarm_'+s,'hand_'+s,'spine_02',pw,1,po,qq);else armIK(s,sg,pw,1,qq)};
+  if(hold>=.999){go(q,pole);return}const FQ=['upperarm_','lowerarm_','hand_'].map(n=>B[n+s].quaternion.clone());ikChain('upperarm_'+s,'lowerarm_'+s,'hand_'+s,'spine_02',pw,1,pole||PSM[s]||v3(sg*.7,-.7,-.1),null);model.updateMatrixWorld(true);const Mi=model.quaternion.clone().invert(),q0=Mi.multiply(B['hand_'+s].getWorldQuaternion(new THREE.Quaternion()));['upperarm_','lowerarm_','hand_'].forEach((n,i)=>B[n+s].quaternion.copy(FQ[i]));go(q0.multiply(turnK(s,q0.clone().invert().multiply(q),hold)),pole)}
+const TAX={};function turnK(s,dq,k){ /* fraction k d'une rotation, en gardant le même sens d'un frame à l'autre (pas de bascule à 180°) */
+  if(dq.w<0){dq.x=-dq.x;dq.y=-dq.y;dq.z=-dq.z;dq.w=-dq.w}let ang=2*Math.acos(Math.min(1,dq.w)),ax=v3(dq.x,dq.y,dq.z);const l=ax.length();if(l<1e-6)return new THREE.Quaternion();ax.divideScalar(l);
+  if(TAX[s]&&ax.dot(TAX[s])<0){ax.negate();ang=2*Math.PI-ang}TAX[s]=ax.clone();return new THREE.Quaternion().setFromAxisAngle(ax,ang*k)} /* main relâchée calculée sans toucher au choix du coude */
+function carryHands2(F){if(HK2>.3||t>=0||!PI0)return;
+  const er=smt01(CS.rest),m=smt01(CS.sw),FR=m>.5?{G:mirV(F.G),d:mirV(F.d),Qa:mirQ(F.Qa)}:F; /* repère « côté droit » de la flèche (miroir si elle est sur l'épaule gauche) */
+  /* remontée : la main gauche pousse avec la hampe, la droite se desserre puis reprend, puis la gauche redescend */
+  let zl=CS.slip,zr=CS.slip,lr=0,ll=0;if(CS.rh>=0){const u=CS.rh;zl=u<RA[2]?CS.rhS:CS.rhS*(1-smt01((u-RA[3])/(RA[4]-RA[3])));ll=u>RA[3]?.03*Math.sin(Math.PI*smt01((u-RA[3])/(RA[4]-RA[3]))):0;
+    lr=u<RA[0]?.06*smt01(u/RA[0]):u<RA[1]?.06:u<RA[2]?.06*(1-smt01((u-RA[1])/(RA[2]-RA[1]))):0;zr=u<RA[1]?CS.slip:0}
+  const W=v=>model.localToWorld(v.clone()),k=smt01((m-.3)/.4); /* k : passage de relais d'une épaule à l'autre, sans cassure */
+  /* côté de la flèche = côté droit (repère F) ou gauche (repère miroir) ; on calcule les prises dans le repère « droit » puis on remet du bon côté */
+  const Fr={G:mirV(F.G),d:mirV(F.d),Qa:mirQ(F.Qa)},side=(Fx,mir)=>{const main=sockR('r',Fx,zr+er*.3,lr),aux=sockR('l',Fx,zl,ll),one=sockR('r',Fx,zr+er*.3+.06*(1-er),lr);
+    if(!mir)return{main,aux,one};const mq=q=>mirQ(q.clone().multiply(RW.hand_r.clone().invert())).multiply(RW.hand_l);
+    return{one:{p:mirV(one.p),q:mq(one.q)},main:{p:mirV(main.p),q:mq(main.q)},aux:null}};
+  const A=side(F,false),Bm=side(Fr,true); /* A : flèche tenue comme à droite · Bm : prise d'une main côté gauche, attachée au même repère */
+  const hR=hangT('r'),hL=hangT('l');
+  /* main droite : prise d'épaule → pend librement quand la flèche passe à gauche */
+  armTo('r',-1,W(A.main.p.clone().lerp(hR,k)),A.main.q,1-k,null);
+  /* main gauche : tient l'avant de la hampe (deux mains) → pend au repos → tient seule près de l'épaule gauche */
+  const auxP=A.aux.p.clone().lerp(hL,er),lp=auxP.lerp(Bm.one.p,k),hold=Math.max((1-er)*(1-k),k);
+  const pole=k>0?(PSM.l?PSM.l.clone():v3(.7,-.7,-.1)).lerp(v3(.3,-1,-.2),k).normalize():null;
+  armTo('l',1,W(lp),k>.5?Bm.one.q:A.aux.q,hold,pole)}
 function buildPortUI(){const box=document.getElementById('ppc'),F=[['Flèche (pivot : épaule)',[['yaw','Lacet',-90,90,1],['pitch','Tangage',-90,90,1],['roll','Roulis (autour du manche)',-180,180,1],['c','Point d\'appui sur le manche',-.6,.6,.01],['sx','Sur l\'épaule : cou (+) ↔ bout (−)',-.2,.2,.01],['ax','Glisser dans son axe (prise haute ↔ basse)',-.5,.5,.01]]],
    ['Main gauche',[['l.z','Glisser sur le manche',-.8,.8,.01],['l.th','Tourner autour du manche',-180,180,1],['l.rx','Rotation X',-90,90,1],['l.ry','Rotation Y',-90,90,1],['l.rz','Rotation Z',-90,90,1]]],
    ['Main droite',[['r.z','Glisser sur le manche',-.8,.8,.01],['r.th','Tourner autour du manche',-180,180,1],['r.rx','Rotation X',-90,90,1],['r.ry','Rotation Y',-90,90,1],['r.rz','Rotation Z',-90,90,1]]]];
@@ -474,7 +525,7 @@ document.getElementById('atk').addEventListener('pointerdown',e=>{e.preventDefau
 function attackPose(dt,r){
   atk.t+=dt;let A=ATK[atk.id];
   if(atk.q&&atk.t>=A.s+A.a+.05){kick();atk={id:(atk.id+1)%ATK.length,t:0,q:false,hd:false,from:LASTP,tg:assist(4.5)};HB_.v=.7;A=ATK[atk.id];swish()}
-  if(atk.t>=A.s+A.a+A.r){atk=null;kick();return false}
+  if(atk.t>=A.s+A.a+A.r){atk=null;kick();if(!QA)CS.side=CS.side?(Math.random()<.6?0:1):(Math.random()<.4?1:0);return false}
   let C=carryGD(r);const [i,u]=seg(atk.t,A);if(atk.from){const k=ease.io(Math.min(1,atk.t/A.s));C={G:lerpV(atk.from.G,C.G,k),d:slerpV(atk.from.d,C.d,k)}}
   const P=A.f(i,u,C),kA=(atk.from?1:Math.min(1,atk.t/.05))*(i===2?1-ease.io(u):1);
   if(A.ground&&(i===2&&!atk.hd)){atk.hd=true;hitStamp++;const tip=model.localToWorld(P.G.clone().addScaledVector(P.d.clone().normalize(),1.37));
@@ -564,11 +615,12 @@ const pen=(A,Bc)=>{const k=segSeg(A.a,A.b,Bc.a,Bc.b);return{p:A.r+Bc.r-k.d,n:k.c
 const arrowCap=()=>({a:arrow.localToWorld(v3(0,0,-1.3)),b:arrow.localToWorld(v3(0,0,1.2)),r:.04});
 const BODY=['spine_02','spine_01','pelvis','thigh_l','thigh_r'];
 // ---------- banc de test (?qa) : joue tout le moveset et mesure
-function qaReset(){EN.alive=false;EN.g.visible=false;EN.respawn=1e9;t=-1;atk=null;pending=false;pb=0;jy=0;vy=0;jumping=false;airW=0;speed=0;gw=0;phase=0;yaw=0;freeze=0;trauma=0;model.position.set(0,0,0);J={x:0,y:0};GY=0;GV=0;falling=false;slopeK=0;QDIR=null;DROP=0;TPW=0;LANDC=0;TD.l=TD.r=0;Object.assign(JP,{buf:-1,coy:0,ant:-1,on:false,hold:false,cr:0,w:0,y0:0});Object.assign(SK,{ph:0,t:0,w:0,w0:0,cr:0});Object.assign(AR,{ph:0,t:0,v0:0,vs:0,s:{x:0,v:0}});for(const k of['l','r']){Object.assign(FL[k],{lock:false,w:0,c:1,g0:0});lastC[k]=1}for(const n in ARMQ)delete ARMQ[n];CAMQA=false;CQ.p=null;CQ.v=null;CM.yaw=Math.PI;CM.idle=9;CM.pIdle=9;CM.pitch=.5;CM.lead.set(0,0,0);ctl.target.set(0,1,0);camUpd(0)}
+function qaReset(){Object.assign(CS,{slip:0,rh:-1,rhS:0,side:0,sw:0,rest:0,restTg:0,restDone:false,idle:0,shr:0,lean:0,planted:false,qaRest:false});EN.alive=false;EN.g.visible=false;EN.respawn=1e9;t=-1;atk=null;pending=false;pb=0;jy=0;vy=0;jumping=false;airW=0;speed=0;gw=0;phase=0;yaw=0;freeze=0;trauma=0;model.position.set(0,0,0);J={x:0,y:0};GY=0;GV=0;falling=false;slopeK=0;QDIR=null;DROP=0;TPW=0;LANDC=0;TD.l=TD.r=0;Object.assign(JP,{buf:-1,coy:0,ant:-1,on:false,hold:false,cr:0,w:0,y0:0});Object.assign(SK,{ph:0,t:0,w:0,w0:0,cr:0});Object.assign(AR,{ph:0,t:0,v0:0,vs:0,s:{x:0,v:0}});for(const k of['l','r']){Object.assign(FL[k],{lock:false,w:0,c:1,g0:0});lastC[k]=1}for(const n in ARMQ)delete ARMQ[n];CAMQA=false;CQ.p=null;CQ.v=null;CM.yaw=Math.PI;CM.idle=9;CM.pIdle=9;CM.pitch=.5;CM.lead.set(0,0,0);ctl.target.set(0,1,0);camUpd(0)}
 /* banc caméra : l'op 'cam' fait tourner la vraie caméra pendant le scénario (elle tourne derrière le perso, comme en jeu) et mesure son avance, ses à-coups et le cadrage */
 let CAMQA=false;const CQ={p:null,v:null},CAMA=30;
 const SCN={
- idle:[['wait',2]], marche:[['joy',0,-.5],['wait',3]], course:[['joy',0,-1],['wait',3]],
+ idle:[['wait',2]],
+ port_remonte:[['joy',0,-1],['wait',3.5],['joy',0,0],['wait',2]], port_gauche:[['side',1],['wait',1],['joy',0,-.5],['wait',2],['joy',0,-1],['wait',1.5],['joy',0,0],['wait',1],['side',0],['wait',1.2]], port_repos:[['rest'],['wait',7.5],['joy',0,-.5],['wait',1.5]], port_repos_gauche:[['side',1],['rest'],['wait',7.5],['joy',0,-1],['wait',1]], marche:[['joy',0,-.5],['wait',3]], course:[['joy',0,-1],['wait',3]],
  transitions:[['joy',0,-.4],['wait',1.2],['joy',0,-1],['wait',1.2],['joy',0,-.4],['wait',1.2],['joy',0,0],['wait',1]],
  virage_course:[['joy',0,-1],['wait',1],['joy',1,0],['wait',1],['joy',0,1],['wait',1]],
  fauche:[['atk'],['wait',1]], combo:[['atk'],['wait',.2],['atk'],['wait',.3],['atk'],['wait',.3],['atk'],['wait',1.2]],
@@ -585,8 +637,8 @@ const SCN={
  cam_course:[['cam'],['joy',0,-1],['wait',2.5],['joy',0,0],['wait',1.5]], cam_lateral:[['cam'],['joy',1,0],['wait',2],['joy',-1,0],['wait',2],['joy',0,0],['wait',1.5]],
  cam_zigzag:[['cam'],['joy',1,-.4],['wait',.6],['joy',-1,-.4],['wait',.6],['joy',1,-.4],['wait',.6],['joy',-1,-.4],['wait',.6],['joy',0,0],['wait',1.2]], cam_saut:[['cam'],['joy',0,-1],['wait',1],['jump'],['wait',1.6]], cam_marche:[['cam'],['joy',.5,0],['wait',3],['joy',0,0],['wait',1.5]],
  tete:[['head'],['wait',2.2]], tete_marche:[['joy',0,-.5],['wait',.8],['head'],['wait',2.2]], tete_course:[['joy',0,-1],['wait',1],['head'],['wait',2.4]]};
-function qaRun(){const out={},dt=1/60;
-  for(const name in SCN){qaReset();for(let i=0;i<30;i++)update(dt);const R={},hit=(k,v,tt)=>{if(!(k in R))R[k]={max:0,at:0,n:0};if(v>R[k].max){R[k].max=+v.toFixed(3);R[k].at=+tt.toFixed(2)}if(v>0)R[k].n++};
+function qaRun(only){const out={},dt=1/60;
+  for(const name in SCN){if(only&&!name.startsWith(only))continue;qaReset();for(let i=0;i<30;i++)update(dt);const R={},hit=(k,v,tt)=>{if(!(k in R))R[k]={max:0,at:0,n:0};if(v>R[k].max){R[k].max=+v.toFixed(3);R[k].at=+tt.toFixed(2)}if(v>0)R[k].n++};
     let T=0,prevQ={},prevW={},hs=hitStamp,lastHit=-9;const PF={},PP=model.position.clone();
     const frame=()=>{update(dt);T+=dt;if(hitStamp!==hs){hs=hitStamp;lastHit=T}model.updateMatrixWorld(true);arrow.updateMatrixWorld(true);
       const AC=arrowCap(),held=pb<.5;
@@ -606,7 +658,7 @@ function qaRun(){const out={},dt=1/60;
       if(CAMQA){camUpd(dt);cam.fov=CM.fov;cam.updateProjectionMatrix();cam.updateMatrixWorld();const tv=ctl.target.clone().sub(CQ.p||ctl.target).divideScalar(dt);if(CQ.v&&T>.3)hit('à-coup cam (m/s²)',tv.clone().sub(CQ.v).length()/dt-CAMA,T);CQ.v=CQ.p?tv:null;CQ.p=ctl.target.clone();
         if(speed>2&&!SK.ph)hit('avance cam (m)',ctl.target.clone().sub(model.position).setY(0).dot(MV)+.001,T);
         const n=model.position.clone().add(v3(0,1,0)).project(cam);hit('cadre perso (écran)',Math.max(Math.abs(n.x),Math.abs(n.y))-.6,T)}};
-    for(const op of SCN[name]){if(op[0]==='tp'){model.position.set(op[1],0,op[2]);GY=gH(op[1],op[2]);model.position.y=GY;for(let i=0;i<20;i++)update(dt);PP.copy(model.position)}else if(op[0]==='go')QDIR={x:op[1],z:op[2],m:op[3]};else if(op[0]==='joy')J={x:op[1],y:op[2]};else if(op[0]==='atk')attack();else if(op[0]==='head')strike();else if(op[0]==='jump')jumpPress();else if(op[0]==='cam')CAMQA=true;else if(op[0]==='rel')JP.hold=false;else for(let k=0;k<Math.round(op[1]/dt);k++)frame()}
+    for(const op of SCN[name]){if(op[0]==='tp'){model.position.set(op[1],0,op[2]);GY=gH(op[1],op[2]);model.position.y=GY;for(let i=0;i<20;i++)update(dt);PP.copy(model.position)}else if(op[0]==='go')QDIR={x:op[1],z:op[2],m:op[3]};else if(op[0]==='joy')J={x:op[1],y:op[2]};else if(op[0]==='atk')attack();else if(op[0]==='head')strike();else if(op[0]==='jump')jumpPress();else if(op[0]==='cam')CAMQA=true;else if(op[0]==='rel')JP.hold=false;else if(op[0]==='side')CS.side=op[1];else if(op[0]==='rest')CS.qaRest=true;else for(let k=0;k<Math.round(op[1]/dt);k++)frame()}
     out[name]=Object.fromEntries(Object.entries(R).filter(([k,v])=>v.max>0))}
   return out}
 // ---------- ennemi n°1 : korrigan
@@ -698,7 +750,7 @@ function update(dt){
   if(freeze>0){freeze-=dt;B.head.position.x+=(Math.random()-.5)*.02;if(EN.alive)EN.g.position.set(EN.p.x+(Math.random()-.5)*.06,EN.p.y,EN.p.z+(Math.random()-.5)*.06);return}
   if(!QA)enemyUpd(dt);
   sq.v+=(-(sq.x-1)*320-sq.v*11)*dt;sq.x+=sq.v*dt;if(t<0)B.head.scale.setScalar(1);
-  jumpTick(dt);const slamT=$('tGrab')+$('tLift')+$('tHold'),lockA=atk&&atk.id===3&&atk.t>ATK[3].s,r=loco(dt,t>=0&&t>slamT&&t<slamT+$('tSlam')+.45+.25||lockA);
+  carryState(dt);jumpTick(dt);const slamT=$('tGrab')+$('tLift')+$('tHold'),lockA=atk&&atk.id===3&&atk.t>ATK[3].s,r=loco(dt,t>=0&&t>slamT&&t<slamT+$('tSlam')+.45+.25||lockA);
   if(pending){pending=false;kick();STG=assist(6.5,3.5);HB_.v=3;t=0;impacted=false;big=r>.45;hopped=big;jumping=big;if(big){const T=$('tGrab')+$('tLift')+$('tHold')+$('tSlam');vy=GRAV*T/2;jy=0}}
   if(jumping||jy>0){vy-=GRAV*dt;jy=Math.max(0,jy+vy*dt);if(jy===0&&vy<0)jumping=false}groundUpd(dt);model.position.y=GY+jy;airW=lerp(airW,jumping||falling?1:0,1-Math.exp(-14*dt));
   for(const n in own)own[n].identity();
@@ -707,7 +759,7 @@ function update(dt){
   rLoco=r;locoOwn(r);jumpPose();skidPose();for(const n in own)LO[n].copy(own[n]);
   pb=lerp(pb,t>=0?1:0,1-Math.exp(-(t>=0?14:5)*dt));
   if(t>=0&&strikePose(dt)){plantedWeapon();smoothArms(dt);return}
-  if(!(atk&&attackPose(dt,r))){applyPose();locoBob(r);terrainLegs(dt);footLock(dt);feet(0,0);steps(r);computeCarry();if(!PI0&&t<0&&!atk)portInit();CP=PI0?portPose():null;if(CP){CARRY.G.copy(CP.G);CARRY.d.copy(CP.d)}holdWeapon(CARRY.G,CARRY.d,0,PI0?PORT.roll+DYN.roll:0);carryHands()}
+  if(!(atk&&attackPose(dt,r))){applyPose();locoBob(r);terrainLegs(dt);footLock(dt);feet(0,0);steps(r);computeCarry();if(!PI0&&t<0&&!atk)portInit();CP=PI0?portPose():null;let CF=null;if(CP){CF=carryFrame(CP);CARRY.G.copy(CF.G);CARRY.d.copy(CF.d)}holdWeapon(CARRY.G,CARRY.d,0,CF?CF.roll:0);if(CF)carryHands2(CF)}
   smoothArms(dt);}
 let blendT=0;const kick=()=>{blendT=.16};
 function smoothArms(dt){blendT=Math.max(0,blendT-dt);const k=1-Math.exp(-lerp(22,90,1-blendT/.16)*dt); // rattrapage qui accélère, jamais de cassure
@@ -717,7 +769,7 @@ const ARMQ={};window.ANK={EN,B,arrow,IK};
 const clock=new THREE.Clock(),prev=new THREE.Vector3();let paused=false;const pz=document.getElementById('pz');
 const togglePause=()=>{paused=!paused;pz.textContent=paused?'▶':'❚❚';pz.classList.toggle('on',paused)};
 pz.addEventListener('pointerdown',e=>{e.preventDefault();togglePause()});addEventListener('keydown',e=>{if(e.code==='KeyP'||e.code==='Escape')togglePause()});
-if(QA)window.QA={ready:false,run:()=>qaRun()};
+if(QA)window.QA={ready:false,run:o=>qaRun(o)};
 let NOLOCK=false;
 window.STOP_TEST=(joy)=>{qaReset();const dt=1/60;for(let i=0;i<20;i++)update(dt);J={x:0,y:joy};for(let i=0;i<90;i++)update(dt);
   const v0=speed,p0=model.position.clone();J={x:0,y:0};let T=0,tStop=null,lean=[];for(let i=0;i<120;i++){update(dt);T+=dt;lean.push(+AR.s.x.toFixed(3));if(tStop===null&&speed<.05)tStop=T}
