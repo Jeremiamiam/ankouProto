@@ -138,7 +138,7 @@ function loco(dt,lock){
     let d=ty-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));const dy=d*(1-Math.exp(-8*dt));yaw+=dy;yawRate=lerp(yawRate,dy/Math.max(dt,1e-3),1-Math.exp(-8*dt))}else yawRate=lerp(yawRate,0,1-Math.exp(-8*dt));
   if(I.m<=.12&&!lock){MV.set(Math.sin(yaw),0,Math.cos(yaw))}model.rotation.y=yaw;model.position.addScaledVector(MV,speed*dt);
   gw=lerp(gw,speed>.05?1:0,1-Math.exp(-8*dt));
-  const r=THREE.MathUtils.smoothstep(speed,WALK,$('vRun')),stride=lerp(.55,.95,r);
+  const r=THREE.MathUtils.smoothstep(speed,WALK,$('vRun')),stride=lerp(.42,.95,r);
   phase+=speed/(2*stride)*Math.PI*2*dt;
   modeEl.textContent=speed<.05?"à l'arrêt":r<.5?'marche '+speed.toFixed(1)+' m/s':'course '+speed.toFixed(1)+' m/s';
   return r;
@@ -150,11 +150,11 @@ function locoOwn(r){
   set('spine_01',qx(lean*.6));
   set('spine_02',qy(-lerp(.14,.2,r)*Math.sin(P)*g).multiply(qx(lean*.4+lerp(.02,.06,r)*g*Math.sin(2*P-.6))));
   set('head',qx(-lean*.5)); // le regard reste à l'horizon
-  set('pelvis',qy(.1*Math.sin(P)*g).multiply(qz(.05*Math.cos(P)*g*(1-r)-THREE.MathUtils.clamp(yawRate*.06*speed/4,-.2,.2))));
+  set('pelvis',qy(.1*Math.sin(P)*g).multiply(qz(.085*Math.cos(P)*g*(1-r)-THREE.MathUtils.clamp(yawRate*.06*speed/4,-.2,.2))));
   for(const[s,off,sg]of[['l',0,-1],['r',Math.PI,1]]){const p=P+off,sw=Math.max(0,Math.cos(p)),st=Math.max(0,-Math.cos(p));
-    const th=-lerp(.42,.85,r)*Math.sin(p)*g;
-    const kn=(lerp(.4,1.5,r)*sw*sw+lerp(.12,.38,r)*st*Math.max(0,Math.sin(p)+.3)+.06)*g; // swing replié + compression au contact
-    set('thigh_'+s,qx(th));set('calf_'+s,qx(kn));set('foot_'+s,qx(-(th+kn)*.75+lerp(.15,.35,r)*st*Math.max(0,-Math.sin(p))*g)); // poussée orteils
+    const th=-lerp(.36,.85,r)*Math.sin(p)*g;
+    const kn=(lerp(.55,1.5,r)*Math.pow(sw,lerp(1.6,2,r))+lerp(.05,.38,r)*st*Math.max(0,Math.sin(p)+.3)+lerp(.03,.06,r))*g; // marche : jambe d'appui tendue ; course : compression
+    set('thigh_'+s,qx(th));set('calf_'+s,qx(kn));set('foot_'+s,qx(-(th+kn)*.75+lerp(.15,.35,r)*st*Math.max(0,-Math.sin(p))*g+lerp(.3,0,r)*Math.max(0,Math.sin(p))*sw*g)); // marche : pointe relevée à l'attaque talon // poussée orteils
     const arm=lerp(.3,.7,r)*Math.sin(p-.25)*g; // bras en léger retard (overlap)
     if(t<0){for(const n of['upperarm_','lowerarm_','hand_'])set(n+s,POSEQ[n+s]);continue}
     set('upperarm_'+s,qx(arm+.08*(1-g)).multiply(qz(sg*(lerp(.2,.42,r)*g+.3*(1-g)))));set('lowerarm_'+s,qx(-(lerp(.18,1.45,r)+.3*r*Math.sin(p-.9))*g-.35*(1-g)))}
@@ -164,6 +164,12 @@ function locoBob(r){const bob=bobY(r);
   const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert();B.pelvis.position.copy(RP.pelvis).add(v3(0,bob,0).applyQuaternion(rq));
 }
 // pas : son + poussière quand le pied pose
+const FL={l:{lock:false,w:0,p:new THREE.Vector3(),c:1},r:{lock:false,w:0,p:new THREE.Vector3(),c:1}};
+function footLock(dt){model.updateMatrixWorld(true);
+  for(const[s,off]of[['l',0],['r',Math.PI]]){const f=FL[s],c=Math.cos(phase+off);
+    if(gw>.25&&airW<.3){if(f.c>0&&c<=0){f.lock=true;f.p.copy(B['foot_'+s].getWorldPosition(new THREE.Vector3()));f.p.y=Math.max(f.p.y,ANK)}if(c>.05)f.lock=false}else f.lock=false;
+    f.c=c;f.w=lerp(f.w,f.lock?1:0,1-Math.exp(-(f.lock?40:18)*dt));
+    if(f.w>.01)ikChain('thigh_'+s,'calf_'+s,'foot_'+s,'pelvis',f.p.clone(),f.w,v3(0,0,1),RW['foot_'+s].clone())}}
 function steps(r){if(gw<.3)return;for(const[s,off]of[['l',0],['r',Math.PI]]){const c=Math.cos(phase+off);if(lastC[s]>0&&c<=0){step(r,s)}lastC[s]=c}}
 function step(r,s){thud(lerp(.15,.45,r));trauma=Math.min(1,trauma+lerp(.0,.12,r));const f=B['foot_'+s].getWorldPosition(new THREE.Vector3());puff(f,lerp(4,14,r)|0)}
 // ---------- coup de tête
@@ -256,9 +262,9 @@ function computeCarry(){model.updateMatrixWorld(true);const W2M=v=>model.worldTo
   CARRY.d.copy(sh.clone().sub(pl).normalize());CARRY.G.copy(pl).addScaledVector(CARRY.d,.6);          // la hampe part de la paume gauche et repose sur l'épaule
   const proj=pl.clone().addScaledVector(CARRY.d,pr.clone().sub(pl).dot(CARRY.d));                     // main droite ramenée sur la hampe
   CARRY.wr=wr.add(proj.sub(pr));CARRY.qr=D.hand_r.clone().multiply(RW.hand_r)}
-const PORT_DEF={"yaw":-4,"pitch":11,"roll":-21,"c":0.02,"sx":0.07,"ax":0,"l":{"z":0.14,"th":21,"rx":-5,"ry":-11,"rz":6},"r":{"z":0.09,"th":52,"rx":-7,"ry":-14,"rz":0}};
+const PORT_DEF={"yaw":-4,"pitch":-2,"roll":-21,"c":0.16,"sx":0.07,"ax":0.36,"l":{"z":0.32,"th":21,"rx":-5,"ry":-11,"rz":6},"r":{"z":0.09,"th":52,"rx":-7,"ry":-14,"rz":0}};
 const PORT=JSON.parse(JSON.stringify(PORT_DEF));let PI0=null;
-try{const sv=JSON.parse(localStorage.getItem('ankou_port2')||'null');if(sv)Object.assign(PORT,sv)}catch(e){}
+try{const sv=JSON.parse(localStorage.getItem('ankou_port3')||'null');if(sv)Object.assign(PORT,sv)}catch(e){}
 const arrowQm=z=>{const x=new THREE.Vector3().crossVectors(v3(0,1,0),z).normalize(),y=new THREE.Vector3().crossVectors(z,x);return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z))};
 function portInit(){ // capture des sockets à partir de ta pose (une fois)
   model.updateMatrixWorld(true);const W2M=v=>model.worldToLocal(v.clone()),pm=s=>{const c=capW('hand_'+s);return W2M(c.a.clone().lerp(c.b,.5))};
@@ -280,11 +286,11 @@ let CP=null;const DYN={roll:0,ax:0,pitch:0};
 function buildPortUI(){const box=document.getElementById('ppc'),F=[['Flèche (pivot : épaule)',[['yaw','Lacet',-90,90,1],['pitch','Tangage',-90,90,1],['roll','Roulis (autour du manche)',-180,180,1],['c','Point d\'appui sur le manche',-.6,.6,.01],['sx','Sur l\'épaule : cou (+) ↔ bout (−)',-.2,.2,.01],['ax','Glisser dans son axe (prise haute ↔ basse)',-.5,.5,.01]]],
    ['Main gauche',[['l.z','Glisser sur le manche',-.8,.8,.01],['l.th','Tourner autour du manche',-180,180,1],['l.rx','Rotation X',-90,90,1],['l.ry','Rotation Y',-90,90,1],['l.rz','Rotation Z',-90,90,1]]],
    ['Main droite',[['r.z','Glisser sur le manche',-.8,.8,.01],['r.th','Tourner autour du manche',-180,180,1],['r.rx','Rotation X',-90,90,1],['r.ry','Rotation Y',-90,90,1],['r.rz','Rotation Z',-90,90,1]]]];
-  const get=k=>k.includes('.')?PORT[k[0]][k.slice(2)]:PORT[k],put=(k,v)=>{if(k.includes('.'))PORT[k[0]][k.slice(2)]=v;else PORT[k]=v;try{localStorage.setItem('ankou_port2',JSON.stringify(PORT))}catch(e){}};
+  const get=k=>k.includes('.')?PORT[k[0]][k.slice(2)]:PORT[k],put=(k,v)=>{if(k.includes('.'))PORT[k[0]][k.slice(2)]=v;else PORT[k]=v;try{localStorage.setItem('ankou_port3',JSON.stringify(PORT))}catch(e){}};
   box.innerHTML=F.map(([t,L])=>'<h4>'+t+'</h4>'+L.map(([k,n,a,b,st])=>`<label>${n}<input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}" value="${get(k)}"><span>${get(k)}</span></label>`).join('')).join('');
   box.querySelectorAll('input').forEach(i=>i.addEventListener('input',()=>{put(i.dataset.k,+i.value);i.nextElementSibling.textContent=i.value}))}
 document.getElementById('pt').onclick=()=>document.getElementById('pp').classList.toggle('on');document.getElementById('ppx').onclick=()=>document.getElementById('pp').classList.remove('on');
-document.getElementById('pr0').onclick=()=>{Object.assign(PORT,JSON.parse(JSON.stringify(PORT_DEF)));try{localStorage.removeItem('ankou_port2')}catch(e){}buildPortUI()};
+document.getElementById('pr0').onclick=()=>{Object.assign(PORT,JSON.parse(JSON.stringify(PORT_DEF)));try{localStorage.removeItem('ankou_port3')}catch(e){}buildPortUI()};
 document.getElementById('pcp').onclick=()=>{const t='PORT ANKOU '+JSON.stringify(PORT);navigator.clipboard?.writeText(t).then(()=>{document.getElementById('pcp').textContent='Copié !'},()=>{document.getElementById('pcp').textContent='Copie refusée'})};
 let PAC=null,LASTP=null,atk=null,pb=0,PLW={p:new THREE.Vector3(),d:v3(0,-1,0)},HELD={p:new THREE.Vector3(),d:v3(0,1,0)};
 function carryGD(r){return{G:CARRY.G.clone(),d:CARRY.d.clone()}}
@@ -402,12 +408,13 @@ const SCN={
  tete:[['head'],['wait',2.2]], tete_marche:[['joy',0,-.5],['wait',.8],['head'],['wait',2.2]], tete_course:[['joy',0,-1],['wait',1],['head'],['wait',2.4]]};
 function qaRun(){const out={},dt=1/60;
   for(const name in SCN){qaReset();for(let i=0;i<30;i++)update(dt);const R={},hit=(k,v,tt)=>{if(!(k in R))R[k]={max:0,at:0,n:0};if(v>R[k].max){R[k].max=+v.toFixed(3);R[k].at=+tt.toFixed(2)}if(v>0)R[k].n++};
-    let T=0,prevQ={},prevW={},hs=hitStamp,lastHit=-9;
+    let T=0,prevQ={},prevW={},hs=hitStamp,lastHit=-9;const PF={};
     const frame=()=>{update(dt);T+=dt;if(hitStamp!==hs){hs=hitStamp;lastHit=T}model.updateMatrixWorld(true);arrow.updateMatrixWorld(true);
       const AC=arrowCap(),held=pb<.5;
       if(held)for(const n of(t<0?BODY.concat('head'):BODY))if(!(n==='spine_02'&&HK2<.5))hit('flèche→'+n,pen(AC,capW(n)).p-.02,T);
       for(const s of['l','r'])for(const n of['spine_02','spine_01','pelvis'])hit('bras_'+s+'→'+n,Math.max(pen(capW('upperarm_'+s,.45),capW(n)).p,pen(capW('lowerarm_'+s),capW(n)).p)-.02,T);
       hit('bras↔bras',pen(capW('lowerarm_l'),capW('lowerarm_r')).p-.02,T);
+      for(const s of['l','r']){const fp=B['foot_'+s].getWorldPosition(new THREE.Vector3());if(FL[s].w>.9&&PF[s]){const dd=Math.hypot(fp.x-PF[s].x,fp.z-PF[s].z);hit('glisse pied_'+s+' (cm/frame)',dd-.004,T)}PF[s]=FL[s].w>.9?fp:null}
       for(const s of['l','r']){const c=capW('foot_'+s);hit('pied_'+s+' sous sol',FB0[s]-(Math.min(c.a.y,c.b.y)-c.r)-.02,T)}
       const gnd=atk&&atk.id===3||pb>.3;hit('flèche sous sol',-(Math.min(AC.a.y,AC.b.y)-AC.r)-(gnd?.1:.01),T);
       for(const s of['l','r']){const H=B['thigh_'+s].getWorldPosition(new THREE.Vector3()),K=B['calf_'+s].getWorldPosition(new THREE.Vector3()),A=B['foot_'+s].getWorldPosition(new THREE.Vector3()),
@@ -496,7 +503,7 @@ function update(dt){
   rLoco=r;locoOwn(r);for(const n in own)LO[n].copy(own[n]);
   pb=lerp(pb,t>=0?1:0,1-Math.exp(-(t>=0?14:5)*dt));
   if(t>=0&&strikePose(dt)){plantedWeapon();smoothArms(dt);return}
-  if(!(atk&&attackPose(dt,r))){applyPose();locoBob(r);feet(0,0);steps(r);computeCarry();if(!PI0&&t<0&&!atk)portInit();CP=PI0?portPose():null;if(CP){CARRY.G.copy(CP.G);CARRY.d.copy(CP.d)}holdWeapon(CARRY.G,CARRY.d,0,PI0?PORT.roll+DYN.roll:0);carryHands()}
+  if(!(atk&&attackPose(dt,r))){applyPose();locoBob(r);footLock(dt);feet(0,0);steps(r);computeCarry();if(!PI0&&t<0&&!atk)portInit();CP=PI0?portPose():null;if(CP){CARRY.G.copy(CP.G);CARRY.d.copy(CP.d)}holdWeapon(CARRY.G,CARRY.d,0,PI0?PORT.roll+DYN.roll:0);carryHands()}
   smoothArms(dt);}
 let blendT=0;const kick=()=>{blendT=.16};
 function smoothArms(dt){blendT=Math.max(0,blendT-dt);const k=1-Math.exp(-lerp(22,90,1-blendT/.16)*dt); // rattrapage qui accélère, jamais de cassure
