@@ -56,10 +56,10 @@ const v3=(x,y,z)=>new THREE.Vector3(x,y,z),lerp=THREE.MathUtils.lerp,deg=Math.PI
 const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
 const S=new THREE.Scene();S.background=new THREE.Color(0x1b1d1f);S.fog=new THREE.Fog(0x1b1d1f,48,120);
 const cam=new THREE.PerspectiveCamera(7,1,1,300);cam.position.set(0,9,-21);const FOV=7; // ≈ 200 mm : presque orthographique
-const ctl={target:v3(0,1,0)};const CM={yaw:Math.PI,pitch:.5,dist:56,drag:null,idle:9};
+const ctl={target:v3(0,1,0)};const CM={yaw:Math.PI,pitch:.5,dist:56,zoom:1,drag:null,idle:9,pIdle:9,lead:v3(0,0,0),fov:7};
 R.domElement.addEventListener('pointerdown',e=>{CM.drag={x:e.clientX,y:e.clientY,id:e.pointerId};R.domElement.setPointerCapture(e.pointerId)});
-R.domElement.addEventListener('pointermove',e=>{if(!CM.drag||e.pointerId!==CM.drag.id)return;CM.yaw-=(e.clientX-CM.drag.x)*.008;CM.pitch=THREE.MathUtils.clamp(CM.pitch+(e.clientY-CM.drag.y)*.005,.12,1.1);CM.drag.x=e.clientX;CM.drag.y=e.clientY;CM.idle=0});
-R.domElement.addEventListener('pointerup',()=>{CM.drag=null});addEventListener('wheel',e=>{CM.dist=THREE.MathUtils.clamp(CM.dist*(1+e.deltaY*.001),20,90)});
+R.domElement.addEventListener('pointermove',e=>{if(!CM.drag||e.pointerId!==CM.drag.id)return;CM.yaw-=(e.clientX-CM.drag.x)*.008;CM.pitch=THREE.MathUtils.clamp(CM.pitch+(e.clientY-CM.drag.y)*.005,.12,1.1);CM.drag.x=e.clientX;CM.drag.y=e.clientY;CM.idle=0;CM.pIdle=0});
+R.domElement.addEventListener('pointerup',()=>{CM.drag=null});addEventListener('wheel',e=>{CM.zoom=THREE.MathUtils.clamp(CM.zoom*(1+e.deltaY*.001),.5,1.8)});
 S.add(new THREE.HemisphereLight(0xbfd0ff,0x30281e,1.2));
 const sun=new THREE.DirectionalLight(0xffeedd,2.2);sun.position.set(3,6,4);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-4,right:4,top:4,bottom:-4});S.add(sun,sun.target);
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0x3a3d3a,roughness:1}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;S.add(ground);
@@ -658,10 +658,19 @@ document.getElementById('tc').onclick=e=>{CM.free=!CM.free;e.currentTarget.class
 document.getElementById('ts').onclick=e=>{SEIZ=!SEIZ;e.currentTarget.classList.toggle('on',SEIZ)};if(SEIZ)document.getElementById('ts').classList.add('on');
 document.getElementById('tr').onclick=e=>{const on=!e.currentTarget.classList.contains('on');e.currentTarget.classList.toggle('on',on); // téléporte devant les ateliers de relief, ou retour au départ
   const x=on?ZN.esc[0]-1.2:0,z=on?-3:0;model.position.set(x,0,z);GY=gH(x,z);GV=0;falling=false;yaw=0;model.rotation.y=0;CM.yaw=Math.PI;CM.idle=0;ctl.target.set(x,1+GY,z);for(const k of['l','r'])FL[k].lock=false};
-function camUpd(dt){const P=model.position,lk=LOCK&&EN.alive;CM.idle+=dt;
+function camUpd(dt){const P=model.position,lk=LOCK&&EN.alive;CM.idle+=dt;CM.pIdle+=dt;
+  /* cadrage selon le format : en portrait on garde ≥ 5,4 m de large autour du perso, on ouvre un peu l'objectif et on regarde plus du dessus */
+  const asp=cam.aspect,por=THREE.MathUtils.clamp((1.05-asp)/.6,0,1);CM.fov=FOV*lerp(1,1.55,por);
+  const halfH=Math.max(3.4,2.7/asp);CM.dist=halfH/Math.tan(CM.fov*Math.PI/360)*CM.zoom;
+  const pBase=lerp(.5,.8,por)+(lk?.05:0);if(!CM.drag&&CM.pIdle>3)CM.pitch=lerp(CM.pitch,pBase,1-Math.exp(-1.5*dt));
   if(lk&&!CM.free){const d=P.clone().sub(EN.p);const ty=Math.atan2(d.x,d.z);let dd=ty-CM.yaw;dd=Math.atan2(Math.sin(dd),Math.cos(dd));CM.yaw+=dd*(1-Math.exp(-5*dt))}
-  else if(!CM.free&&CM.idle>1.2&&speed>.4){let dd=yaw+Math.PI-CM.yaw;dd=Math.atan2(Math.sin(dd),Math.cos(dd));CM.yaw+=dd*(1-Math.exp(-1.2*dt))} // suivi paresseux derrière le perso
-  const look=lk?P.clone().lerp(EN.p,.4).setY(1):v3(P.x,1+(JP.on&&GY>JP.y0?JP.y0+(GY-JP.y0)*.35:GY)+jy*.5,P.z);ctl.target.lerp(look,dt?1-Math.exp(-8*dt):1);
+  else if(!CM.free&&!CM.drag&&CM.idle>.8&&speed>.4){ /* recentrage façon Mario Odyssey : seulement ce qui est de côté, jamais un demi-tour de caméra si on court vers elle */
+    let dd=yaw+Math.PI-CM.yaw;dd=Math.atan2(Math.sin(dd),Math.cos(dd));const lat=Math.abs(Math.sin(dd));CM.yaw+=dd*(1-Math.exp(-lat*(.5+1.3*Math.min(1,speed/5))*dt))}
+  /* regard vers l'avant : la caméra devance le perso dans le sens de la marche, plus en course */
+  const ld=lk||CM.free?v3(0,0,0):MV.clone().setY(0).multiplyScalar(Math.min(speed*.32,1.7)*lerp(1,1.25,por));CM.lead.lerp(ld,1-Math.exp(-(ld.lengthSq()>CM.lead.lengthSq()?1.8:1.2)*dt));
+  const gy=JP.on&&GY>JP.y0?JP.y0+(GY-JP.y0)*.35:GY;
+  const look=lk?P.clone().lerp(EN.p,.4).setY(1+GY):v3(P.x+CM.lead.x,1+gy+jy*.5,P.z+CM.lead.z);
+  if(!dt)ctl.target.copy(look);else{const kh=1-Math.exp(-7*dt),kv=1-Math.exp(-3.5*dt);ctl.target.x=lerp(ctl.target.x,look.x,kh);ctl.target.z=lerp(ctl.target.z,look.z,kh);ctl.target.y=lerp(ctl.target.y,look.y,kv)} /* vertical plus souple : pas de tremblé sur les marches */
   const cp=Math.cos(CM.pitch);cam.position.set(ctl.target.x+Math.sin(CM.yaw)*cp*CM.dist,ctl.target.y+Math.sin(CM.pitch)*CM.dist,ctl.target.z+Math.cos(CM.yaw)*cp*CM.dist);cam.lookAt(ctl.target);
   sun.position.set(P.x+3,6,P.z+4);sun.target.position.copy(P);
   if(lk){ret.visible=true;ret.position.copy(EN.p).add(v3(0,1.55,0));ret.quaternion.copy(cam.quaternion);ret.rotateZ(performance.now()/400)}else ret.visible=false;
@@ -731,6 +740,6 @@ if(!QA)R.setAnimationLoop(()=>{const dt0=Math.min(clock.getDelta(),.05);if(pause
     dg.attributes.position.needsUpdate=true;dust.material.opacity=Math.max(0,1-dustT/1.2);ring.material.opacity=Math.max(0,.8-dustT/3);ring.scale.setScalar(1+dustT*2);if(dustT>3)dustT=-1}
   if(freeze<=0)trauma=Math.max(0,trauma-1.6*dt);fovK=Math.max(0,fovK-dt/.12);const sh=RM?0:trauma*trauma*$('shake')/.12,tt=performance.now()/1000*25;
   const ox=.3*sh*(Math.sin(tt*1.7)+.5*Math.sin(tt*3.1)),oy=.25*sh*(Math.sin(tt*2.3)+.5*Math.sin(tt*4.3)),rz=.006*sh*(Math.sin(tt*1.3)+.5*Math.sin(tt*2.9));
-  cam.fov=FOV*(1-.09*fovK);cam.updateProjectionMatrix();cam.position.x+=ox;cam.position.y+=oy;cam.rotation.z+=rz;draw(cam);cam.position.x-=ox;cam.position.y-=oy;cam.rotation.z-=rz});
+  cam.fov=CM.fov*(1-.09*fovK);cam.updateProjectionMatrix();cam.position.x+=ox;cam.position.y+=oy;cam.rotation.z+=rz;draw(cam);cam.position.x-=ox;cam.position.y-=oy;cam.rotation.z-=rz});
 }
 </script></body></html>

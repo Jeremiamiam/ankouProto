@@ -8,6 +8,19 @@ Chaque séance de polish ajoute une entrée en haut : date, recherche faite (ave
 - Code : jamais de commentaire `//` en fin de ligne suivi de code ; utiliser `/* … */`.
 - Granit : lourd, inertie, impacts au sol. Course nerveuse façon Mario.
 
+## 18/12/2026, 8 h 45 — Passe caméra (séance manuelle, à la demande de Jérémy)
+
+**Constat** : sur téléphone en portrait, l'objectif « 200 mm » (7° vertical) ne laissait que ≈ 3 m de large autour du perso ; caméra centrée sur le perso (rien devant en course), suivi vertical aussi raide que l'horizontal, recentrage seulement à l'arrêt.
+
+**Changé** (`web/index.html`, `camUpd`)
+- Cadrage selon le format : on garde au moins 5,4 m de large autour du perso ; en portrait l'objectif s'ouvre (7° → ≈ 11°), la distance se calcule, la caméra monte (inclinaison 0,5 → 0,8 rad). Paysage presque inchangé. La molette règle un zoom relatif.
+- Regard vers l'avant : la cible devance le perso dans le sens du déplacement (jusqu'à 1,7 m en course, × 1,25 en portrait), lissée.
+- Suivi : horizontal λ 7, vertical λ 3,5 (marches et bosses ne secouent plus l'image).
+- Recentrage façon Mario Odyssey : seulement la composante latérale, proportionnel à la vitesse, jamais de demi-tour de caméra quand on court vers elle ; l'inclinaison revient seule à sa valeur 3 s après un glisser.
+- Verrouillage inchangé (inclinaison + 0,05).
+
+**Pistes caméra** : anticipation verticale en saut et dans les escaliers, collision avec le décor, cadrage serré à l'arrêt prolongé, petit roulis dans les virages en course.
+
 ## 18/12/2026, 7 h 30 — Arrêt de course (freinage court, buste qui continue)
 
 **Recherche** — sujet : l'arrêt après une course (backlog « départ et arrêt dédiés »).
