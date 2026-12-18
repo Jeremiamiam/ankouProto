@@ -63,7 +63,7 @@ fetch('ankou_rig.txt').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);retur
     B.weapon_r.scale.setScalar(0);
     for(const s of['l','r']){const P0=n=>B[n+s].getWorldPosition(new THREE.Vector3()),u=P0('upperarm_'),l=P0('lowerarm_'),h=P0('hand_');
       IK['upperarm_'+s]={L1:u.distanceTo(l),L2:l.distanceTo(h),dU:l.clone().sub(u).normalize(),dL:h.clone().sub(l).normalize()};
-      const t0=P0('thigh_'),c0=P0('calf_'),f0=P0('foot_');IK['thigh_'+s]={L1:t0.distanceTo(c0),L2:c0.distanceTo(f0),dU:c0.clone().sub(t0).normalize(),dL:f0.clone().sub(c0).normalize()};FOOT0[s]=f0;const sg=s==='l'?1:-1,hd=IK['upperarm_'+s].dL.clone();HB[s]=basisQ(hd,v3(-sg,0,0)).invert()} // arme retirée
+      const t0=P0('thigh_'),c0=P0('calf_'),f0=P0('foot_');IK['thigh_'+s]={L1:t0.distanceTo(c0),L2:c0.distanceTo(f0),dU:c0.clone().sub(t0).normalize(),dL:f0.clone().sub(c0).normalize()};FOOT0[s]=f0;if(s==='r')SHR.copy(u);const sg=s==='l'?1:-1,hd=IK['upperarm_'+s].dL.clone();HB[s]=basisQ(hd,v3(-sg,0,0)).invert()} // arme retirée
     buildCaps();st.remove();ready=true;if(QA)window.QA.ready=true;
   },e=>{st.textContent='Erreur modèle : '+e.message})}).catch(e=>{st.textContent='Erreur chargement : '+e.message});
 // pose : deltas dans l'espace du perso, composés le long de la chaîne
@@ -135,7 +135,7 @@ function locoOwn(r){
     const kn=(lerp(.4,1.5,r)*sw*sw+lerp(.12,.38,r)*st*Math.max(0,Math.sin(p)+.3)+.06)*g; // swing replié + compression au contact
     set('thigh_'+s,qx(th));set('calf_'+s,qx(kn));set('foot_'+s,qx(-(th+kn)*.75+lerp(.15,.35,r)*st*Math.max(0,-Math.sin(p))*g)); // poussée orteils
     const arm=lerp(.3,.7,r)*Math.sin(p-.25)*g; // bras en léger retard (overlap)
-    set('upperarm_'+s,qx(arm).multiply(qz(sg*lerp(.2,.42,r)*g)));set('lowerarm_'+s,qx(-(lerp(.18,1.45,r)+.3*r*Math.sin(p-.9))*g))}
+    set('upperarm_'+s,qx(arm+.08*(1-g)).multiply(qz(sg*(lerp(.2,.42,r)*g+.3*(1-g)))));set('lowerarm_'+s,qx(-(lerp(.18,1.45,r)+.3*r*Math.sin(p-.9))*g-.35*(1-g)))}
 }
 const bobY=r=>{const g=gw,dl=lerp(.15,.4,r);return g*lerp(.035,.09,r)*(.5-.5*Math.cos(2*(phase-dl)))-g*lerp(.02,.06,r)};
 function locoBob(r){const bob=bobY(r);
@@ -181,7 +181,7 @@ function strikePose(dt){
     const cM=Sm.clone().add(v3(0,Math.sin(tr),Math.cos(tr)).multiplyScalar(Rr));
     hr=Math.PI/2-tr;const piv=cM.clone().sub(v3(0,.2,0).applyQuaternion(qx(hr)));
     target.lerp(model.localToWorld(piv),tw);hr*=tw;
-    if(hit&&!dustDone){dustDone=true;const g=model.localToWorld(cM.clone());g.y=0;burst(g)}
+    if(hit&&!dustDone){dustDone=true;const g=model.localToWorld(cM.clone());g.y=0;burst(g);hitArea(g,1.8,4.5,8.5)}
   }
   if(!hit)dustDone=false;
   set('head',qx(hr));applyPose();B.pelvis.position.copy(RP.pelvis).add(pelOff());feet(still*(1-airW),heel*(1-airW));
@@ -223,34 +223,43 @@ function feet(plantW,heel){model.updateMatrixWorld(true);
     else if(airW<.5){const c=capW('foot_'+s),bot=Math.min(c.a.y,c.b.y)-c.r,lack=FB0[s]-bot;if(lack>.004||fw.y<ANK-.003){tg=fm.clone();tg.y=Math.max(fm.y+Math.max(0,lack),ANK)-model.position.y;w=1;heel=0}}
     if(tg)ikChain('thigh_'+s,'calf_'+s,'foot_'+s,'pelvis',model.localToWorld(tg),w,v3(0,0,1),qx(heel).multiply(RW['foot_'+s]))}}
 // ---------- combo à l'arme : fauche / coup vertical / estoc (startup, active, recovery)
-const lerpV=(a,b,k)=>a.clone().lerp(b,k),lerpN=(a,b,k)=>a.clone().lerp(b,k).normalize(),deg=Math.PI/180;
-let LASTP=null,atk=null,pb=0,PLW={p:new THREE.Vector3(),d:v3(0,-1,0)},HELD={p:new THREE.Vector3(),d:v3(0,1,0)};
-function carryGD(r){const G=v3(lerp(-.1,-.4,r)+.03*Math.sin(phase)*gw,lerp(1.05,.98,r)+bobY(r)*.5,lerp(.52,.34,r)),d=v3(lerp(.7,.1,r),lerp(.5,.18,r),lerp(.5,.98,r)).normalize();return{G,d}}
+const SHR=new THREE.Vector3();let HK2=0;const lerpV=(a,b,k)=>a.clone().lerp(b,k),lerpN=(a,b,k)=>a.clone().lerp(b,k).normalize(),deg=Math.PI/180;
+let PAC=null,LASTP=null,atk=null,pb=0,PLW={p:new THREE.Vector3(),d:v3(0,-1,0)},HELD={p:new THREE.Vector3(),d:v3(0,1,0)};
+function carryGD(r){const sw=Math.sin(phase)*gw,d=v3(.12+.04*sw,lerp(-.5,-.42,r)+.05*Math.sin(2*phase)*gw,1).normalize(); // vers l'avant-bas, empennage en arrière-haut
+  const S=SHR.clone().add(v3(-.02,.2+bobY(r)*.6,-.02)),H=S.clone().addScaledVector(d,.5);return{G:H.clone().addScaledVector(d,-.72),d}}
 const seg=(t,A)=>t<A.s?[0,t/A.s]:t<A.s+A.a?[1,(t-A.s)/A.a]:[2,Math.min(1,(t-A.s-A.a)/A.r)];
-const ATK=[
- {n:'fauche',s:.16,a:.1,r:.34,hit:.5,f(i,u,C){let ph,tw,cr;if(i===0){const e=ease.out(u);ph=lerp(-20,-100,e);tw=lerp(0,-1.05,e);cr=.2*e}else if(i===1){const e=ease.io(u);ph=lerp(-100,95,e);tw=lerp(-1.05,1.0,e);cr=.3}else{ph=95;tw=1.0;cr=.3}
-   const a=ph*deg,rad=v3(Math.sin(a),0,Math.cos(a)),tan=v3(Math.cos(a),0,-Math.sin(a));return{G:rad.clone().multiplyScalar(.62).addScaledVector(tan,-.42).setY(.98),d:v3(rad.x,-.08,rad.z).normalize(),lean:.08,tw,cr,step:0}}},
- {n:'vertical',s:.2,a:.09,r:.42,hit:.99,ground:true,f(i,u,C){let a,lean,cr;if(i===0){const e=ease.out(u);a=lerp(70,135,e);lean=lerp(0,-.4,e);cr=lerp(0,-.05,e)}else if(i===1){const e=u*u*u;a=lerp(135,-48,e);lean=lerp(-.4,.6,e);cr=lerp(-.05,.6,e)}else{a=-48;lean=.6;cr=.6}
-   a*=deg;const d=v3(0,Math.sin(a),Math.cos(a));return{G:v3(0,1.3,.05).addScaledVector(d,.45),d,lean,tw:0,cr,step:0}}},
- {n:'estoc',s:.14,a:.08,r:.36,hit:.6,f(i,u,C){const P0=v3(-.42,1.02,.12),P1=v3(-.12,1.08,.78);if(i===0){const e=ease.out(u);return{G:lerpV(C.G,P0,e),d:lerpN(C.d,v3(0,0,1),e),lean:lerp(0,-.12,e),tw:lerp(0,-.3,e),cr:.1*e,step:0}}
-   if(i===1){const e=ease.out(u);return{G:lerpV(P0,P1,e),d:v3(0,-.03,1),lean:lerp(-.12,.4,e),tw:lerp(-.3,.1,e),cr:.25,step:.45/this.a}}return{G:P1,d:v3(0,-.03,1),lean:.4,tw:.1,cr:.25,step:0}}}];
+// 3 fauches alternées puis une 4e en arc diagonal (au-dessus de l'épaule droite → bas devant à gauche, loin de la tête)
+function fauche(side,spd){return{n:'fauche',s:.15/spd,a:.1/spd,r:.32,f(i,u,C){const S=side;let ph,tw,cr;
+  if(i===0){const e=ease.out(u);ph=lerp(-20*S,-100*S,e);tw=lerp(0,-1.05*S,e);cr=.2*e}else if(i===1){const e=ease.io(u);ph=lerp(-100*S,95*S,e);tw=lerp(-1.05*S,1.0*S,e);cr=.3}else{ph=95*S;tw=1.0*S;cr=.3}
+  const a=ph*deg,rad=v3(Math.sin(a),0,Math.cos(a)),tan=v3(Math.cos(a),0,-Math.sin(a));return{G:rad.clone().multiplyScalar(.62).addScaledVector(tan,-.42*S).setY(.86),d:v3(rad.x,-.3,rad.z).normalize(),lean:.16,tw,cr:cr+.15,step:0,push:S}}}}
+const D0=v3(-.62,.62,-.48).normalize(),D1=v3(.5,-.62,.6).normalize(),NRM=new THREE.Vector3().crossVectors(D0,D1).normalize();
+const slerpV=(a,b,k)=>{const q=new THREE.Quaternion().setFromUnitVectors(a,b),qi=new THREE.Quaternion().slerp(q,k);return a.clone().applyQuaternion(qi)};
+const ATK=[fauche(1,1),fauche(-1,1.1),fauche(1,1.2),
+ {n:'diagonale',s:.22,a:.1,r:.45,ground:true,f(i,u,C){let k,lean,cr,tw;
+   if(i===0){const e=ease.out(u);k=lerp(-.25,0,e);lean=lerp(0,-.35,e);tw=lerp(0,-.7,e);cr=lerp(0,-.05,e)}else if(i===1){const e=u*u*u;k=e;lean=lerp(-.35,.6,e);tw=lerp(-.7,.55,e);cr=lerp(-.05,.6,e)}else{k=1;lean=.6;tw=.55;cr=.6}
+   const d=k<0?slerpV(C.d,D0,1+k*4>0?1+k*4:0):slerpV(D0,D1,k);return{G:v3(0,1.25,.08).addScaledVector(d,.55).addScaledVector(NRM,.35),d,lean,tw,cr,step:0,push:0}}}];
 function attack(){if(!ready||paused||t>=0||pending)return;if(!atk){kick();atk={id:0,t:0,q:false,hd:false};swish()}else if(atk.t>ATK[atk.id].s*.5)atk.q=true}
 document.getElementById('atk').addEventListener('pointerdown',e=>{e.preventDefault();attack()});addEventListener('keydown',e=>{if(e.code==='KeyJ')attack()});
 function attackPose(dt,r){
   atk.t+=dt;let A=ATK[atk.id];
-  if(atk.q&&atk.t>=A.s+A.a+.05){kick();atk={id:(atk.id+1)%3,t:0,q:false,hd:false,from:LASTP};A=ATK[atk.id];swish()}
+  if(atk.q&&atk.t>=A.s+A.a+.05){kick();atk={id:(atk.id+1)%ATK.length,t:0,q:false,hd:false,from:LASTP};A=ATK[atk.id];swish()}
   if(atk.t>=A.s+A.a+A.r){atk=null;kick();return false}
   let C=carryGD(r);const [i,u]=seg(atk.t,A);if(atk.from){const k=ease.io(Math.min(1,atk.t/A.s));C={G:lerpV(atk.from.G,C.G,k),d:lerpN(atk.from.d,C.d,k)}}
   const P=A.f(i,u,C),kA=(atk.from?1:Math.min(1,atk.t/.05))*(i===2?1-ease.io(u):1);
-  if(i===1&&u>=A.hit&&!atk.hd||i===2&&!atk.hd){atk.hd=true;hitStamp++;const tip=model.localToWorld(P.G.clone().addScaledVector(P.d.clone().normalize(),1.37));
-    if(A.ground){tip.y=0;burst(tip);freeze=.1;trauma=Math.min(1,trauma+.7);thump()}else{freeze=.06;trauma=Math.min(1,trauma+.35);thud(.5)}sq.x=1}
+  if(A.ground&&(i===2&&!atk.hd)){atk.hd=true;hitStamp++;const tip=model.localToWorld(P.G.clone().addScaledVector(P.d.clone().normalize(),1.37));
+    tip.y=0;burst(tip);freeze=.1;trauma=Math.min(1,trauma+.7);thump();hitArea(tip,1.2,3.5,5,false);sq.x=1}
   if(P.step&&i===1){model.position.x+=Math.sin(yaw)*P.step*dt;model.position.z+=Math.cos(yaw)*P.step*dt}
   for(const n of['spine_01','spine_02'])own[n].copy(LO[n]).slerp(qy(P.tw*.5).multiply(qx(P.lean*.5)),kA);
   for(const[s,k]of[['l',1],['r',.75]])for(const[n,q]of[['thigh_',qx(-.55*P.cr)],['calf_',qx(1.0*P.cr)],['foot_',qx(-.45*P.cr)]])own[n+s].copy(LO[n+s]).slerp(q.slerp(LO[n+s],gw),kA);
   applyPose();const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert();
   B.pelvis.position.copy(RP.pelvis).add(v3(0,lerp(-.25*P.cr*kA,bobY(r),gw),0).applyQuaternion(rq));feet((1-gw)*kA,0);if(gw>.3)steps(r);
-  const fG=lerpV(C.G,P.G,kA),fd=lerpN(C.d,P.d,kA);LASTP={G:fG.clone(),d:fd.clone()};holdWeapon(fG,fd);return true}
-function holdWeapon(G,d){
+  const fG=lerpV(C.G,P.G,kA),fd=lerpN(C.d,P.d,kA);LASTP={G:fG.clone(),d:fd.clone()};holdWeapon(fG,fd,kA);
+  const AC=arrowCap(),c=enC();let k=null;
+  if((i===1||i===2&&u<.12)&&!atk.he&&EN.alive){for(let j=1;j<=5&&!k;j++){const f=j/5,a=PAC?PAC.a.clone().lerp(AC.a,f):AC.a,b=PAC?PAC.b.clone().lerp(AC.b,f):AC.b,q=segSeg(a,b,c,c);if(q.d<AC.r+.42)k=q}} // test balayé entre deux frames
+  PAC=AC;if(k){atk.he=true;const fw=v3(Math.sin(yaw),0,Math.cos(yaw)),lw=v3(Math.cos(yaw),0,-Math.sin(yaw)),P2=A.f(1,.5,C);
+    const dir=P2.push?lw.multiplyScalar(P2.push).add(fw.clone().multiplyScalar(.5)):fw;hitEnemy(k.c1,dir,atk.id===3?3:4.5,atk.id===3?1.5:3,false)}
+  return true}
+function holdWeapon(G,d,k2=0){HK2=k2;
   model.updateMatrixWorld(true);
   const Gw=model.localToWorld(G.clone()),dw=d.clone().normalize().applyQuaternion(model.quaternion);
   arrow.quaternion.setFromUnitVectors(v3(0,0,1),dw);
@@ -259,21 +268,24 @@ function holdWeapon(G,d){
   arrow.quaternion.setFromUnitVectors(v3(0,0,1),dw);
   // résolution alternée : flèche hors du corps et du sol, puis mains, puis bras hors du torse (la prise s'écarte)
   for(let it=0;it<5;it++){pushArrow(Gw);gripArms(Gw,dw);model.updateMatrixWorld(true);let worst=null;
-    for(const s of['l','r'])for(const n of['spine_02','spine_01','pelvis'])for(const[a,f]of[['lowerarm_'+s,0],['upperarm_'+s,.45]]){const q=pen(capW(a,f),capW(n));if(q.p>0&&(!worst||q.p>worst.p))worst=q}
+    for(const s of(HK2>.02?['l','r']:['r']))for(const n of['spine_02','spine_01','pelvis'])for(const[a,f]of[['lowerarm_'+s,0],['upperarm_'+s,.45]]){const q=pen(capW(a,f),capW(n));if(q.p>0&&(!worst||q.p>worst.p))worst=q}
     if(!worst)return;Gw.addScaledVector(worst.n,worst.p*1.1)}
   pushArrow(Gw);gripArms(Gw,dw)}
 function pushArrow(Gw){for(let it=0;it<5;it++){arrow.position.copy(Gw);arrow.updateMatrixWorld(true);let moved=false;
-    for(const n of BODY){const q=pen(arrowCap(),capW(n));if(q.p>-.015){Gw.addScaledVector(q.n,q.p+.015);moved=true}}
-    const AC=arrowCap(),low=Math.min(AC.a.y,AC.b.y)-AC.r,allow=(atk&&atk.id===1)||pb>.3?-.06:.02;if(low<allow){Gw.y+=allow-low;moved=true}if(!moved)break}
+    for(const n of(t<0?BODY.concat('head'):BODY)){if(n==='spine_02'&&HK2<.5)continue;const q=pen(arrowCap(),capW(n));if(q.p>-.015){Gw.addScaledVector(q.n,q.p+.015);moved=true}}
+    const AC=arrowCap(),low=Math.min(AC.a.y,AC.b.y)-AC.r,allow=(atk&&atk.id===3)||pb>.3?-.06:.02;if(low<allow){Gw.y+=allow-low;moved=true}if(!moved)break}
   arrow.position.copy(Gw);arrow.updateMatrixWorld(true)}
 function gripArms(Gw,dw){
-  const dm=dw.clone().applyQuaternion(model.quaternion.clone().invert());
-  for(const[s,sg,off]of[['l',1,.2],['r',-1,-.32]]){
-    let f=v3(0,-1,.15);f.sub(dm.clone().multiplyScalar(f.dot(dm)));if(f.length()<.2)f=v3(0,0,1).sub(dm.clone().multiplyScalar(dm.z));f.normalize(); // doigts : vers l'avant-bas, perpendiculaires à la hampe
-    const palm=new THREE.Vector3().crossVectors(dm,f).multiplyScalar(-sg);
-    const endQ=basisQ(f,palm).multiply(HB[s]).multiply(RW['hand_'+s]);
-    const wrist=Gw.clone().addScaledVector(dw,off).addScaledVector(f.clone().applyQuaternion(model.quaternion),-.08);
-    armIK(s,sg,wrist,1,endQ)}}
+  const Mi=model.quaternion.clone().invert(),dm=dw.clone().applyQuaternion(Mi),G0=model.worldToLocal(Gw.clone());
+  for(const[s,sg]of[['l',1],['r',-1]]){
+    const w=s==='l'?HK2:1;if(w<.02)continue;                       // main gauche libre en port baluchon
+    const off=s==='l'?.2:lerp(.72,-.32,HK2);                         // la main droite glisse de la pointe vers l'arrière pour frapper
+    const C=G0.clone().addScaledVector(dm,off),sh=model.worldToLocal(B['upperarm_'+s].getWorldPosition(new THREE.Vector3()));
+    let n=C.clone().sub(sh);n.sub(dm.clone().multiplyScalar(n.dot(dm))).normalize();   // paume tournée vers la hampe, côté bras
+    let f=new THREE.Vector3().crossVectors(dm,n).normalize();        // doigts qui font le tour de la hampe
+    if(new THREE.Vector3().crossVectors(f,n).multiplyScalar(-sg).dot(dm)<0)f.negate(); // pouce vers la pointe
+    const wristM=C.clone().addScaledVector(f,-.075).addScaledVector(n,-.07);
+    armIK(s,sg,model.localToWorld(wristM),w,basisQ(f,n).multiply(HB[s]).multiply(RW['hand_'+s]))}}
 const POLES=[[.7,-.7,-.1],[1,-.35,-.25],[.8,-.2,-.6],[1,-.6,.3],[1,.25,-.2],[.9,.1,.45]];
 const PSM={l:null,r:null},FR={u:{},l:{},h:{}};
 function armIK(s,sg,wrist,w,endQ){const u=B['upperarm_'+s],l=B['lowerarm_'+s],h=B['hand_'+s];FR.u[s]=u.quaternion.clone();FR.l[s]=l.quaternion.clone();FR.h[s]=h.quaternion.clone();
@@ -309,12 +321,12 @@ const pen=(A,Bc)=>{const k=segSeg(A.a,A.b,Bc.a,Bc.b);return{p:A.r+Bc.r-k.d,n:k.c
 const arrowCap=()=>({a:arrow.localToWorld(v3(0,0,-1.3)),b:arrow.localToWorld(v3(0,0,1.2)),r:.04});
 const BODY=['spine_02','spine_01','pelvis','thigh_l','thigh_r'];
 // ---------- banc de test (?qa) : joue tout le moveset et mesure
-function qaReset(){t=-1;atk=null;pending=false;pb=0;jy=0;vy=0;jumping=false;airW=0;speed=0;gw=0;phase=0;yaw=0;freeze=0;trauma=0;model.position.set(0,0,0);J={x:0,y:0};}
+function qaReset(){EN.alive=false;EN.g.visible=false;EN.respawn=1e9;t=-1;atk=null;pending=false;pb=0;jy=0;vy=0;jumping=false;airW=0;speed=0;gw=0;phase=0;yaw=0;freeze=0;trauma=0;model.position.set(0,0,0);J={x:0,y:0};}
 const SCN={
  idle:[['wait',2]], marche:[['joy',0,-.5],['wait',3]], course:[['joy',0,-1],['wait',3]],
  transitions:[['joy',0,-.4],['wait',1.2],['joy',0,-1],['wait',1.2],['joy',0,-.4],['wait',1.2],['joy',0,0],['wait',1]],
  virage_course:[['joy',0,-1],['wait',1],['joy',1,0],['wait',1],['joy',0,1],['wait',1]],
- fauche:[['atk'],['wait',1]], combo:[['atk'],['wait',.2],['atk'],['wait',.35],['atk'],['wait',1.2]],
+ fauche:[['atk'],['wait',1]], combo:[['atk'],['wait',.2],['atk'],['wait',.3],['atk'],['wait',.3],['atk'],['wait',1.2]],
  combo_marche:[['joy',0,-.5],['wait',.5],['atk'],['wait',.2],['atk'],['wait',.35],['atk'],['wait',1.2]],
  combo_course:[['joy',0,-1],['wait',1],['atk'],['wait',.2],['atk'],['wait',.35],['atk'],['wait',1.2]],
  tete:[['head'],['wait',2.2]], tete_marche:[['joy',0,-.5],['wait',.8],['head'],['wait',2.2]], tete_course:[['joy',0,-1],['wait',1],['head'],['wait',2.4]]};
@@ -323,11 +335,11 @@ function qaRun(){const out={},dt=1/60;
     let T=0,prevQ={},prevW={},hs=hitStamp,lastHit=-9;
     const frame=()=>{update(dt);T+=dt;if(hitStamp!==hs){hs=hitStamp;lastHit=T}model.updateMatrixWorld(true);arrow.updateMatrixWorld(true);
       const AC=arrowCap(),held=pb<.5;
-      if(held)for(const n of BODY)hit('flèche→'+n,pen(AC,capW(n)).p-.02,T);
+      if(held)for(const n of(t<0?BODY.concat('head'):BODY))if(!(n==='spine_02'&&HK2<.5))hit('flèche→'+n,pen(AC,capW(n)).p-.02,T);
       for(const s of['l','r'])for(const n of['spine_02','spine_01','pelvis'])hit('bras_'+s+'→'+n,Math.max(pen(capW('upperarm_'+s,.45),capW(n)).p,pen(capW('lowerarm_'+s),capW(n)).p)-.02,T);
       hit('bras↔bras',pen(capW('lowerarm_l'),capW('lowerarm_r')).p-.02,T);
       for(const s of['l','r']){const c=capW('foot_'+s);hit('pied_'+s+' sous sol',FB0[s]-(Math.min(c.a.y,c.b.y)-c.r)-.02,T)}
-      const gnd=atk&&atk.id===1||pb>.3;hit('flèche sous sol',-(Math.min(AC.a.y,AC.b.y)-AC.r)-(gnd?.1:.01),T);
+      const gnd=atk&&atk.id===3||pb>.3;hit('flèche sous sol',-(Math.min(AC.a.y,AC.b.y)-AC.r)-(gnd?.1:.01),T);
       for(const s of['l','r']){const H=B['thigh_'+s].getWorldPosition(new THREE.Vector3()),K=B['calf_'+s].getWorldPosition(new THREE.Vector3()),A=B['foot_'+s].getWorldPosition(new THREE.Vector3()),
         fwd=v3(0,0,1).applyQuaternion(model.quaternion),mid=H.clone().lerp(A,.5);hit('genou_'+s+' à l\'envers',-(K.clone().sub(mid).dot(fwd))-.01,T)}
       for(const b of order){if(b.name==='weapon_r')continue;const q=b.getWorldQuaternion(new THREE.Quaternion()),pq=prevQ[b.name];if(pq&&freeze<=0){const w=2*Math.acos(Math.min(1,Math.abs(q.dot(pq))))/dt,pw=prevW[b.name];
@@ -335,12 +347,57 @@ function qaRun(){const out={},dt=1/60;
     for(const op of SCN[name]){if(op[0]==='joy')J={x:op[1],y:op[2]};else if(op[0]==='atk')attack();else if(op[0]==='head')strike();else for(let k=0;k<Math.round(op[1]/dt);k++)frame()}
     out[name]=Object.fromEntries(Object.entries(R).filter(([k,v])=>v.max>0))}
   return out}
+// ---------- ennemi n°1 : korrigan
+const EN={dizzy:0,stars:new THREE.Group(),g:new THREE.Group(),body:new THREE.Group(),p:v3(2.5,0,3.5),v:new THREE.Vector3(),hp:3,alive:true,dying:0,flash:0,sq:{x:1,v:0},spin:0,respawn:0,stun:0,hop:0,mats:[]};
+{const M=(c,r=.8)=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:r,emissive:0xffffff,emissiveIntensity:0});EN.mats.push(m);return m};
+  const add=(g,m,x,y,z,sx=1,sy=1,sz=1)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;EN.body.add(o);return o};
+  const skin=M(0x8f7457),coat=M(0x3f4f2c),hat=M(0x8e1f1f,.7),eye=M(0xf2eee4,.4),pup=M(0x111111,.3),beard=M(0xd9d2c2,.95);
+  add(new THREE.SphereGeometry(.3,20,14),coat,0,.32,0,1,1.05,.95);
+  add(new THREE.SphereGeometry(.22,20,14),skin,0,.7,.02);
+  add(new THREE.SphereGeometry(.07,12,8),skin,0,.68,.22);
+  add(new THREE.ConeGeometry(.16,.22,14),beard,0,.55,.12).rotation.x=Math.PI;
+  for(const x of[-.08,.08]){add(new THREE.SphereGeometry(.05,10,8),eye,x,.76,.18);add(new THREE.SphereGeometry(.025,8,6),pup,x,.76,.225)}
+  const h=add(new THREE.ConeGeometry(.2,.5,16),hat,0,1.05,-.04);h.rotation.x=-.25;
+  for(const x of[-.12,.12])add(new THREE.SphereGeometry(.08,10,8),skin,x,.08,.05,1,.6,1.4);
+  for(let k=0;k<3;k++){const st=new THREE.Mesh(new THREE.OctahedronGeometry(.07),new THREE.MeshBasicMaterial({color:0xffd84a}));EN.stars.add(st)}EN.stars.position.y=1.35;EN.stars.visible=false;EN.g.add(EN.stars);
+  EN.g.add(EN.body);S.add(EN.g)}
+const SPN=50,spG=new THREE.BufferGeometry(),spP=new Float32Array(SPN*3).fill(-99),spV=[],spL=new Float32Array(SPN);spG.setAttribute('position',new THREE.BufferAttribute(spP,3));
+const sparks=new THREE.Points(spG,new THREE.PointsMaterial({color:0xfff1b8,size:.09,transparent:true,opacity:1,depthWrite:false}));sparks.frustumCulled=false;S.add(sparks);let spI=0;
+function spark(at,dir,n=18){for(let k=0;k<n;k++){const i=spI++%SPN,r=v3(Math.random()-.5,Math.random()*.8,Math.random()-.5).addScaledVector(dir,1.2).normalize().multiplyScalar(3+Math.random()*4);spP.set([at.x,at.y,at.z],i*3);spV[i]=r;spL[i]=.25+Math.random()*.15}}
+function sparkUpd(dt){for(let i=0;i<SPN;i++){if(spL[i]<=0){spP[i*3+1]=-99;continue}spL[i]-=dt;const v=spV[i];v.y-=12*dt;v.multiplyScalar(Math.exp(-5*dt));spP[i*3]+=v.x*dt;spP[i*3+1]+=v.y*dt;spP[i*3+2]+=v.z*dt}spG.attributes.position.needsUpdate=true}
+function crack(){try{AC=AC||new AudioContext();const t=AC.currentTime,b=AC.createBuffer(1,AC.sampleRate*.12,AC.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2);
+  const n=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();f.type='bandpass';f.frequency.value=2200*vr();f.Q.value=.8;g.gain.value=.8;n.buffer=b;n.connect(f).connect(g).connect(AC.destination);n.start(t);
+  const o=AC.createOscillator(),og=AC.createGain();o.frequency.setValueAtTime(220*vr(),t);o.frequency.exponentialRampToValueAtTime(70,t+.15);og.gain.setValueAtTime(.5,t);og.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(og).connect(AC.destination);o.start(t);o.stop(t+.2)}catch(e){}navigator.vibrate?.(35)}
+const enC=()=>EN.p.clone().add(v3(0,.45,0));
+function hitEnemy(at,dir,power,up,heavy,kill){if(!EN.alive||EN.dying)return false;
+  if(kill&&EN.dizzy>0){EN.dying=.35;up+=3}else if(!EN.dizzy){EN.hp-=heavy?2:1;if(EN.hp<=0){EN.dizzy=4.5;EN.stars.visible=true}}else EN.dizzy=Math.max(EN.dizzy,1.5);EN.v.copy(dir).setY(0).normalize().multiplyScalar(power).setY(up);EN.stun=.7;EN.flash=1;EN.sq.x=.55;EN.sq.v=0;EN.spin=(Math.random()<.5?-1:1)*(6+power);
+  freeze=Math.max(freeze,heavy?.12:.085);trauma=Math.min(1,trauma+(heavy?.6:.42));fovK=heavy?1:.6;spark(at,dir,heavy?26:16);crack();
+  return true}
+function hitArea(at,rad,power,up,kill=true){const d=enC().sub(at);d.y=0;if(d.length()<rad)hitEnemy(enC(),d.lengthSq()<1e-4?v3(0,0,1):d,power,up,true,kill)}
+function enemyUpd(dt){
+  EN.flash=Math.max(0,EN.flash-dt*7);for(const m of EN.mats)m.emissiveIntensity=EN.flash*1.4;
+  if(!EN.alive){EN.respawn-=dt;if(EN.respawn<=0){const a=Math.random()*6.283;EN.p.set(model.position.x+Math.sin(a)*6,2.5,model.position.z+Math.cos(a)*6);EN.v.set(0,0,0);EN.hp=3;EN.dizzy=0;EN.stars.visible=false;EN.alive=true;EN.g.visible=true;EN.sq.x=.6}return}
+  if(EN.dying){EN.dying-=dt;if(EN.dying<=0){burst(EN.p.clone().setY(0));puff(EN.p.clone().setY(.4),24);thud(.6);EN.alive=false;EN.g.visible=false;EN.respawn=2;return}}
+  const to=model.position.clone().sub(EN.p);to.y=0;const dist=to.length(),onG=EN.p.y<=.001;
+  EN.stun=Math.max(0,EN.stun-dt);
+  if(EN.dizzy>0){EN.dizzy-=dt;const tt=performance.now()/1000;EN.stars.children.forEach((st,k)=>{const a=tt*5+k*2.094;st.position.set(Math.cos(a)*.3,Math.sin(tt*7+k)*.04,Math.sin(a)*.3);st.rotation.y=tt*6});
+    EN.body.rotation.z=Math.sin(tt*4)*.25;if(EN.dizzy<=0){EN.hp=3;EN.stars.visible=false;EN.body.rotation.z=0}}
+  if(onG&&EN.stun<=0&&!EN.dying&&EN.dizzy<=0){EN.hop+=dt*9;const sp=dist>1.15?1.5:0;if(sp){const dir=to.clone().normalize();EN.v.x=lerp(EN.v.x,dir.x*sp,1-Math.exp(-6*dt));EN.v.z=lerp(EN.v.z,dir.z*sp,1-Math.exp(-6*dt))}else{EN.v.x*=Math.exp(-8*dt);EN.v.z*=Math.exp(-8*dt)}
+    const ty=Math.atan2(to.x,to.z);let dd=ty-EN.g.rotation.y;dd=Math.atan2(Math.sin(dd),Math.cos(dd));EN.g.rotation.y+=dd*(1-Math.exp(-8*dt))}
+  EN.v.y-=20*dt;EN.p.addScaledVector(EN.v,dt);
+  if(EN.p.y<0){EN.p.y=0;if(EN.v.y<-4){EN.v.y*=-.32;EN.sq.x=.68;EN.sq.v=0;puff(EN.p.clone(),8);thud(.25)}else EN.v.y=0;if(EN.stun>0){EN.v.x*=Math.exp(-7*dt);EN.v.z*=Math.exp(-7*dt)}}
+  if(dist<.75&&EN.p.y<.3){const push=to.clone().normalize().multiplyScalar(-(.75-dist));EN.p.add(push)}
+  EN.sq.v+=(-(EN.sq.x-1)*260-EN.sq.v*10)*dt;EN.sq.x+=EN.sq.v*dt;
+  EN.spin*=Math.exp(-3*dt);EN.body.rotation.x=EN.p.y>.05?EN.body.rotation.x+EN.spin*dt*.6:lerp(EN.body.rotation.x,0,1-Math.exp(-10*dt));
+  const hopY=onG&&EN.stun<=0&&dist>1.15?Math.abs(Math.sin(EN.hop))*.09:0;
+  EN.g.position.set(EN.p.x,EN.p.y+hopY,EN.p.z);EN.body.scale.set(1/Math.sqrt(EN.sq.x),EN.sq.x,1/Math.sqrt(EN.sq.x))}
 // ---------- boucle
 function update(dt){
   if(!ready)return;
-  if(freeze>0){freeze-=dt;B.head.position.x+=(Math.random()-.5)*.02;return}
+  if(freeze>0){freeze-=dt;B.head.position.x+=(Math.random()-.5)*.02;if(EN.alive)EN.g.position.set(EN.p.x+(Math.random()-.5)*.06,EN.p.y,EN.p.z+(Math.random()-.5)*.06);return}
+  if(!QA)enemyUpd(dt);
   sq.v+=(-(sq.x-1)*320-sq.v*11)*dt;sq.x+=sq.v*dt;if(t<0)B.head.scale.setScalar(1);
-  const slamT=$('tGrab')+$('tLift')+$('tHold'),lockA=atk&&atk.id===1&&atk.t>ATK[1].s,r=loco(dt,t>=0&&t>slamT&&t<slamT+$('tSlam')+.45+.25||lockA);
+  const slamT=$('tGrab')+$('tLift')+$('tHold'),lockA=atk&&atk.id===3&&atk.t>ATK[3].s,r=loco(dt,t>=0&&t>slamT&&t<slamT+$('tSlam')+.45+.25||lockA);
   if(pending){pending=false;kick();t=0;impacted=false;big=r>.45;hopped=big;jumping=big;if(big){const T=$('tGrab')+$('tLift')+$('tHold')+$('tSlam');vy=GRAV*T/2;jy=0}}
   if(jumping||jy>0){vy-=GRAV*dt;jy=Math.max(0,jy+vy*dt);if(jy===0&&vy<0)jumping=false}model.position.y=jy;airW=lerp(airW,jumping?1:0,1-Math.exp(-14*dt));
   for(const n in own)own[n].identity();
@@ -353,7 +410,7 @@ let blendT=0;const kick=()=>{blendT=.16};
 function smoothArms(dt){blendT=Math.max(0,blendT-dt);const k=1-Math.exp(-lerp(22,90,1-blendT/.16)*dt); // rattrapage qui accélère, jamais de cassure
   for(const s of['l','r'])for(const n of['upperarm_','lowerarm_','hand_']){const b=B[n+s];if(ARMQ[n+s])b.quaternion.copy(ARMQ[n+s].slerp(b.quaternion,k));ARMQ[n+s]=b.quaternion.clone()}
   model.updateMatrixWorld(true)}
-const ARMQ={};
+const ARMQ={};window.ANK={EN};
 const clock=new THREE.Clock(),prev=new THREE.Vector3();let paused=false;const pz=document.getElementById('pz');
 const togglePause=()=>{paused=!paused;pz.textContent=paused?'▶':'❚❚';pz.classList.toggle('on',paused)};
 pz.addEventListener('pointerdown',e=>{e.preventDefault();togglePause()});addEventListener('keydown',e=>{if(e.code==='KeyP'||e.code==='Escape')togglePause()});
@@ -361,7 +418,7 @@ if(QA)window.QA={ready:false,run:()=>qaRun()};
 if(!QA)R.setAnimationLoop(()=>{const dt0=Math.min(clock.getDelta(),.05);if(paused){ctl.update();R.render(S,cam);return}const dt=dt0;update(dt);
   if(model){const tg=v3(model.position.x,1,model.position.z),dl=tg.clone().sub(ctl.target);cam.position.add(dl);ctl.target.copy(tg);ctl.update();
     sun.position.set(model.position.x+3,6,model.position.z+4);sun.target.position.copy(model.position)}
-  puffUpd(dt);
+  puffUpd(dt);sparkUpd(dt);
   if(dustT>=0){dustT+=dt;for(let i=0;i<N;i++){const v=dv[i];v[1]-=9*dt;dp[i*3]+=v[0]*dt;dp[i*3+1]=Math.max(.02,dp[i*3+1]+v[1]*dt);dp[i*3+2]+=v[2]*dt;v[0]*=.94;v[2]*=.94}
     dg.attributes.position.needsUpdate=true;dust.material.opacity=Math.max(0,1-dustT/1.2);ring.material.opacity=Math.max(0,.8-dustT/3);ring.scale.setScalar(1+dustT*2);if(dustT>3)dustT=-1}
   if(freeze<=0)trauma=Math.max(0,trauma-1.6*dt);fovK=Math.max(0,fovK-dt/.12);const sh=RM?0:trauma*trauma*$('shake')/.12,tt=performance.now()/1000*25;
