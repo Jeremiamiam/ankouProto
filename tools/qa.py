@@ -10,7 +10,7 @@ with sync_playwright() as p:
     r=pg.evaluate('QA.run()');b.close()
 if errs:print('ERREURS',errs)
 json.dump(r,open('qa_report.json','w'))
-cats=[('flèche','flèche→'),('bras','bras'),('sol','sous sol'),('glisse','glisse'),('saccade','saccade')]
+cats=[('flèche','flèche→'),('bras','bras'),('sol','sous sol'),('genou','envers'),('glisse','glisse'),('saccade','saccade')]
 print(f"{'scénario':14s}"+''.join(f"{c:>18s}" for c,_ in cats))
 for sc,ch in r.items():
     row=f"{sc:14s}"

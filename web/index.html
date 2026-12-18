@@ -16,6 +16,8 @@ summary{cursor:pointer;font-weight:700}
 details label{display:flex;flex-direction:column;font-size:11px;margin-top:6px}
 #pz{position:fixed;left:50%;top:10px;transform:translateX(-50%);width:52px;height:44px;border:0;border-radius:10px;background:#000a;color:#fff;font:700 16px system-ui}
 #pz.on{background:#c33}
+#jp{position:fixed;right:142px;bottom:116px;width:72px;height:72px;border-radius:50%;border:0;background:#5b8fd9;color:#fff;font:800 13px system-ui;box-shadow:0 4px 0 #2f5a96;touch-action:none}
+#jp:active{transform:translateY(3px);box-shadow:0 1px 0 #2f5a96}
 #lk{position:fixed;right:44px;bottom:160px;width:64px;height:64px;border-radius:50%;border:2px solid #ff4a3d;background:#0008;color:#fff;font:800 12px system-ui}
 #lk.on{background:#ff4a3d}
 #pt{position:fixed;top:10px;left:10px;height:40px;padding:0 14px;border:0;border-radius:8px;background:#2a6bff;color:#fff;font:800 13px system-ui}
@@ -31,7 +33,7 @@ details label{display:flex;flex-direction:column;font-size:11px;margin-top:6px}
 </head><body>
 <div id="st">Chargement du modèle…</div>
 <div id="joy"><div id="knob"></div></div><div id="mode">à l'arrêt</div>
-<button id="lk">LOCK</button><button id="atk">ARME</button><button id="go">TÊTE</button><button id="pz" aria-label="Pause">❚❚</button>
+<button id="lk">LOCK</button><button id="atk">ARME</button><button id="go">TÊTE</button><button id="jp">SAUT</button><button id="pz" aria-label="Pause">❚❚</button>
 <button id="pt">PORT</button><button id="tk" class="tg on">KORRIGAN</button><button id="tc" class="tg">CAM LIBRE</button><button id="tr" class="tg">RELIEF</button><button id="ts" class="tg">SEIZ</button>
 <div id="pp"><div class="pph"><b>Port de la flèche</b><button id="ppx">✕</button></div><div id="ppc"></div>
 <div class="row"><button id="pr0">Réinitialiser</button><button id="pcp">Copier le port</button></div></div>
@@ -163,7 +165,9 @@ function jmove(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-65
 joy.addEventListener('pointerdown',e=>{jid=e.pointerId;joy.setPointerCapture(jid);jmove(e)});
 joy.addEventListener('pointermove',e=>{if(e.pointerId===jid)jmove(e)});
 const jend=e=>{if(e.pointerId!==jid)return;jid=null;J={x:0,y:0};knob.style.left=knob.style.top='40px'};joy.addEventListener('pointerup',jend);joy.addEventListener('pointercancel',jend);
-const K={};addEventListener('keydown',e=>{K[e.code]=1;if(e.code==='Space'){e.preventDefault();strike()}});addEventListener('keyup',e=>{K[e.code]=0});
+const K={};addEventListener('keydown',e=>{K[e.code]=1;if(e.code==='Space'){e.preventDefault();strike()}});addEventListener('keyup',e=>{K[e.code]=0;if(e.code==='KeyK')JP.hold=false});
+addEventListener('keydown',e=>{if(e.code==='KeyK'&&!e.repeat)jumpPress()});
+{const jb=document.getElementById('jp');jb.addEventListener('pointerdown',e=>{e.preventDefault();jumpPress()});for(const ev of['pointerup','pointercancel','pointerleave'])jb.addEventListener(ev,()=>{JP.hold=false})}
 function input(){let x=J.x,y=J.y;const kx=(K.KeyD||K.ArrowRight?1:0)-(K.KeyA||K.ArrowLeft?1:0),ky=(K.KeyS||K.ArrowDown?1:0)-(K.KeyW||K.ArrowUp?1:0);
   if(kx||ky){const m=Math.hypot(kx,ky),s=K.ShiftLeft||K.ShiftRight?1:.6;x=kx/m*s;y=ky/m*s}return{x,y,m:Math.min(1,Math.hypot(x,y))}}
 
@@ -182,20 +186,34 @@ function thump(){try{AC=AC||new AudioContext();const t=AC.currentTime,o=AC.creat
 
 // ---------- locomotion (marche / course)
 const MV=new THREE.Vector3(0,0,1);let speed=0,gw=0,phase=0,yaw=0,yawRate=0,acc=0,lastC={l:1,r:1};const WALK=1.2;
+/* ---------- saut : anticipation courte, apex suspendu, chute plus lourde, coyote time, mémoire d'appui
+   chiffres : JANT 0,07 s (4 images), coyote 0,1 s, mémoire 0,15 s, hauteur ≈ 1 m maintenu / ≈ 0,4 m tapé */
+const JP={buf:-1,coy:0,ant:-1,on:false,hold:false,cr:0,w:0,y0:0,lead:'l'},JANT=.07,JV=6.6;
+function jumpPress(){JP.buf=.15;JP.hold=true}
+function jumpTick(dt){const grounded=!falling&&t<0;JP.coy=grounded?.1:JP.coy-dt;JP.buf-=dt;
+  if(JP.buf>0&&JP.ant<0&&!JP.on&&JP.coy>0&&t<0&&!atk&&!jumping){JP.buf=-1;JP.y0=GY;if(falling)takeoff();else JP.ant=0}
+  if(JP.ant>=0){JP.ant+=dt;JP.cr=.11*smt(0,JANT,JP.ant);if(JP.ant>=JANT){JP.ant=-1;takeoff()}}else JP.cr=lerp(JP.cr,0,1-Math.exp(-25*dt));
+  JP.w=lerp(JP.w,JP.on?1:0,1-Math.exp(-(JP.on?16:12)*dt))}
+function takeoff(){falling=true;GV=JV;JP.on=true;JP.coy=0;JP.lead=stanceOf('l',rLoco)?'r':'l';for(const k of['l','r'])FL[k].lock=false;thud(.2);puff(model.position.clone().setY(GY+.03),8)}
+/* pose en l'air : genou de tête monté, jambe arrière repliée ; en chute les jambes se déplient vers le sol */
+function jumpPose(){if(JP.on)JP.tk=GV>0?1:THREE.MathUtils.clamp(1+GV/9,.5,1);if(JP.w<.01)return;const tk=JP.tk??1,w=JP.w;
+  for(const s of['l','r']){const ld=s===JP.lead,th=ld?-.95*tk-.15:.25*tk,kn=ld?1.55*tk+.2:1.15*tk+.25,ft=ld?.35*tk:.5*tk+.1;
+    own['thigh_'+s].slerp(qx(th),w);own['calf_'+s].slerp(qx(kn),w);own['foot_'+s].slerp(qx(ft),w)}
+  own.spine_01.multiply(new THREE.Quaternion().slerp(qx(GV>0?.1:-.04),w))}
 function loco(dt,lock){
   const I=QDIR?{x:0,y:0,m:QDIR.m}:input();let target=0;
   if(!lock&&I.m>.12)target=I.m<.75?WALK*I.m/.75:lerp(WALK,$('vRun'),(I.m-.75)/.25);
-  const sp0=speed;speed=lerp(speed,target,1-Math.exp(-(target>speed?(target>WALK*1.5?5:3.5):lock?9:4.5)*dt));acc=lerp(acc,(speed-sp0)/Math.max(dt,1e-3),1-Math.exp(-6*dt));
+  const sp0=speed;speed=lerp(speed,target,1-Math.exp(-(target>speed?(target>WALK*1.5?5:3.5):lock?9:4.5)*(JP.on?.35:1)*dt));acc=lerp(acc,(speed-sp0)/Math.max(dt,1e-3),1-Math.exp(-6*dt));
   if(!lock&&I.m>.12){const az=Math.atan2(cam.position.x-ctl.target.x,cam.position.z-ctl.target.z);
     let wx=I.x*Math.cos(az)+I.y*Math.sin(az),wz=-I.x*Math.sin(az)+I.y*Math.cos(az);if(QDIR){wx=QDIR.x;wz=QDIR.z}MV.set(wx,0,wz).normalize();let ty=Math.atan2(wx,wz);
     if(LOCK&&EN.alive&&speed<WALK*1.3){const to=EN.p.clone().sub(model.position);ty=Math.atan2(to.x,to.z)}
-    let d=ty-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));const dy=d*(1-Math.exp(-8*dt));yaw+=dy;yawRate=lerp(yawRate,dy/Math.max(dt,1e-3),1-Math.exp(-8*dt))}else yawRate=lerp(yawRate,0,1-Math.exp(-8*dt));
-  if(I.m<=.12&&!lock){MV.set(Math.sin(yaw),0,Math.cos(yaw))}model.rotation.y=yaw;const px=model.position.x,pz=model.position.z;model.position.addScaledVector(MV,(falling?Math.max(speed,2.2):speed)*dt*(1-THREE.MathUtils.clamp(slopeK*.55,-.12,.3))); /* en chute, l'élan l'éloigne du rebord */
+    let d=ty-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));const dy=d*(1-Math.exp(-(JP.on?3:8)*dt));yaw+=dy;yawRate=lerp(yawRate,dy/Math.max(dt,1e-3),1-Math.exp(-8*dt))}else yawRate=lerp(yawRate,0,1-Math.exp(-8*dt));
+  if(I.m<=.12&&!lock){MV.set(Math.sin(yaw),0,Math.cos(yaw))}model.rotation.y=yaw;const px=model.position.x,pz=model.position.z;model.position.addScaledVector(MV,(falling&&!JP.on?Math.max(speed,2.2):speed)*dt*(1-THREE.MathUtils.clamp(slopeK*.55,-.12,.3))); /* en chute, l'élan l'éloigne du rebord */
   if(gH(model.position.x+MV.x*.2,model.position.z+MV.z*.2)-Math.max(GY,gH(px,pz),gH(model.position.x,model.position.z))>.3){model.position.x=px;model.position.z=pz;speed*=Math.exp(-12*dt)} // mur : on ne grimpe pas plus haut qu'une marche
   gw=lerp(gw,speed>.05?1:0,1-Math.exp(-8*dt));
   const r=THREE.MathUtils.smoothstep(speed,WALK,$('vRun')),stride=lerp(CYC.walk.stride,CYC.run.stride,r);
   phase+=speed/(2*stride)*Math.PI*2*dt*(falling?.3:1);
-  modeEl.textContent=speed<.05?"à l'arrêt":r<.5?'marche '+speed.toFixed(1)+' m/s':'course '+speed.toFixed(1)+' m/s';
+  modeEl.textContent=JP.on?'saut':speed<.05?"à l'arrêt":r<.5?'marche '+speed.toFixed(1)+' m/s':'course '+speed.toFixed(1)+' m/s';
   return r;
 }
 // clés : 0 contact G · 1 descente · 2 passage · 3 montée · 4 contact D · 5 descente · 6 passage · 7 montée   (radians ; cuisse − = avant, genou + = plié, pied + = pointe en bas)
@@ -250,8 +268,8 @@ function terrainLegs(dt){model.updateMatrixWorld(true);const f=v3(Math.sin(yaw),
       const ld=speed*(1-pr)*(1-st)*cyT+reach,gl=gH(P.x+f.x*ld,P.z+f.z*ld);g=gw>.2?Math.max(lerp(F.g0??GY,gl,e),under):under;stW[s]=gw>.2?smt(.65,1,pr):1}
     if(falling){want[s]=Math.max(0,under+ANK-fw.y);TD[s]=Math.max(want[s],lerp(TD[s],want[s],1-Math.exp(-14*dt)));continue} /* chute : le pied arrière racle le rebord et le quitte en dernier */
     want[s]=jumping?0:g-GY;TD[s]=lerp(TD[s],want[s],1-Math.exp(-(F.lock?40:22)*dt))}
-  DROP=lerp(DROP,falling?0:Math.min(0,TD.l*stW.l,TD.r*stW.r)-LANDC,1-Math.exp(-22*dt)); // seule la jambe qui porte tire le bassin vers le bas // le bassin descend pour que la jambe basse touche
-  const onT=falling||LANDC>.004||Math.abs(DROP)>.004||Math.abs(TD.l)>.004||Math.abs(TD.r)>.004||Math.abs(want.l)>.004||Math.abs(want.r)>.004;
+  DROP=lerp(DROP,falling?0:Math.min(0,TD.l*stW.l,TD.r*stW.r)-LANDC-JP.cr,1-Math.exp(-22*dt)); // seule la jambe qui porte tire le bassin vers le bas // le bassin descend pour que la jambe basse touche
+  const onT=falling||LANDC>.004||JP.cr>.004||Math.abs(DROP)>.004||Math.abs(TD.l)>.004||Math.abs(TD.r)>.004||Math.abs(want.l)>.004||Math.abs(want.r)>.004;
   TPW=lerp(TPW,onT?1:0,1-Math.exp(-(onT?30:5)*dt));if(TPW<1e-3)return;
   const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert();B.pelvis.position.add(v3(0,DROP,0).applyQuaternion(rq));model.updateMatrixWorld(true);
   const Mi=model.quaternion.clone().invert();
@@ -267,7 +285,7 @@ function footLock(dt){model.updateMatrixWorld(true);
     f.c=c;f.w=lerp(f.w,f.lock?1:0,1-Math.exp(-(f.lock?lerp(26,80,rLoco):lerp(16,30,rLoco))*dt)); // appui court en course : verrou quasi immédiat
     if(f.w>.01){const n=gN(f.p.x,f.p.z).applyQuaternion(model.quaternion.clone().invert());ikChain('thigh_'+s,'calf_'+s,'foot_'+s,'pelvis',f.p.clone(),f.w,null,new THREE.Quaternion().setFromUnitVectors(v3(0,1,0),n).multiply(D['foot_'+s].clone().multiply(RW['foot_'+s])))}}} // le pied garde son déroulé talon → plat → pointe
 function steps(r){if(gw<.3)return;for(const s of['l','r']){const c=stanceOf(s,r)?-1:1;if(lastC[s]>0&&c<=0){step(r,s)}lastC[s]=c}}
-function step(r,s){thud(lerp(.15,.45,r));trauma=Math.min(1,trauma+lerp(.035,.12,r));const f=B['foot_'+s].getWorldPosition(new THREE.Vector3());puff(f,lerp(4,14,r)|0)}
+function step(r,s){if(airW>.5)return;thud(lerp(.15,.45,r));trauma=Math.min(1,trauma+lerp(.035,.12,r));const f=B['foot_'+s].getWorldPosition(new THREE.Vector3());puff(f,lerp(4,14,r)|0)}
 // ---------- coup de tête
 const ease={io:t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,in3:t=>t*t*t,out:t=>1-(1-t)*(1-t)};
 let big=false,hopped=false,hitStamp=0,jumping=false,vy=0,jy=0,airW=0;const GRAV=22;let t=-1,pending=false,freeze=0,impacted=false,trauma=0,fovK=0;const sq={x:1,v:0};const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -499,7 +517,7 @@ const pen=(A,Bc)=>{const k=segSeg(A.a,A.b,Bc.a,Bc.b);return{p:A.r+Bc.r-k.d,n:k.c
 const arrowCap=()=>({a:arrow.localToWorld(v3(0,0,-1.3)),b:arrow.localToWorld(v3(0,0,1.2)),r:.04});
 const BODY=['spine_02','spine_01','pelvis','thigh_l','thigh_r'];
 // ---------- banc de test (?qa) : joue tout le moveset et mesure
-function qaReset(){EN.alive=false;EN.g.visible=false;EN.respawn=1e9;t=-1;atk=null;pending=false;pb=0;jy=0;vy=0;jumping=false;airW=0;speed=0;gw=0;phase=0;yaw=0;freeze=0;trauma=0;model.position.set(0,0,0);J={x:0,y:0};GY=0;GV=0;falling=false;slopeK=0;QDIR=null;DROP=0;TPW=0;LANDC=0;TD.l=TD.r=0;for(const k of['l','r']){Object.assign(FL[k],{lock:false,w:0,c:1,g0:0});lastC[k]=1}for(const n in ARMQ)delete ARMQ[n]}
+function qaReset(){EN.alive=false;EN.g.visible=false;EN.respawn=1e9;t=-1;atk=null;pending=false;pb=0;jy=0;vy=0;jumping=false;airW=0;speed=0;gw=0;phase=0;yaw=0;freeze=0;trauma=0;model.position.set(0,0,0);J={x:0,y:0};GY=0;GV=0;falling=false;slopeK=0;QDIR=null;DROP=0;TPW=0;LANDC=0;TD.l=TD.r=0;Object.assign(JP,{buf:-1,coy:0,ant:-1,on:false,hold:false,cr:0,w:0,y0:0});for(const k of['l','r']){Object.assign(FL[k],{lock:false,w:0,c:1,g0:0});lastC[k]=1}for(const n in ARMQ)delete ARMQ[n]}
 const SCN={
  idle:[['wait',2]], marche:[['joy',0,-.5],['wait',3]], course:[['joy',0,-1],['wait',3]],
  transitions:[['joy',0,-.4],['wait',1.2],['joy',0,-1],['wait',1.2],['joy',0,-.4],['wait',1.2],['joy',0,0],['wait',1]],
@@ -511,6 +529,8 @@ const SCN={
  rampe_marche:[['tp',-14.25,-1.5],['go',0,1,.5],['wait',11]], rampe_course:[['tp',-14.25,-2.5],['go',0,1,1],['wait',2.6]],
  rochers_marche:[['tp',-18.5,-1],['go',0,1,.5],['wait',10]], rochers_course:[['tp',-18.5,-2],['go',0,1,1],['wait',2.4]],
  devers:[['tp',-22.3,-1],['go',0,1,.5],['wait',10]], chute:[['tp',-10.5,4],['go',1,0,.6],['wait',2.5]], mur:[['tp',-8.6,1.5],['go',-1,0,.5],['wait',2]],
+ saut:[['jump'],['wait',1.6]], saut_court:[['jump'],['wait',.03],['rel'],['wait',1.4]], saut_course:[['joy',0,-1],['wait',1],['jump'],['wait',1.6]],
+ saut_marche:[['joy',0,-.5],['wait',1],['jump'],['wait',1.6]], saut_rebond:[['jump'],['wait',.68],['jump'],['wait',1.6]], saut_marche_esc:[['tp',-10.5,-1.5],['go',0,1,.5],['wait',.6],['jump'],['wait',2]], saut_coyote:[['tp',-10.5,4],['go',1,0,.6],['wait',1.12],['jump'],['wait',2]],
  tete:[['head'],['wait',2.2]], tete_marche:[['joy',0,-.5],['wait',.8],['head'],['wait',2.2]], tete_course:[['joy',0,-1],['wait',1],['head'],['wait',2.4]]};
 function qaRun(){const out={},dt=1/60;
   for(const name in SCN){qaReset();for(let i=0;i<30;i++)update(dt);const R={},hit=(k,v,tt)=>{if(!(k in R))R[k]={max:0,at:0,n:0};if(v>R[k].max){R[k].max=+v.toFixed(3);R[k].at=+tt.toFixed(2)}if(v>0)R[k].n++};
@@ -529,7 +549,7 @@ function qaRun(){const out={},dt=1/60;
         fwd=v3(0,0,1).applyQuaternion(model.quaternion),mid=H.clone().lerp(A,.5);hit('genou_'+s+' à l\'envers',-(K.clone().sub(mid).dot(fwd))-.01,T)}
       for(const b of order){if(b.name==='weapon_r')continue;const q=b.getWorldQuaternion(new THREE.Quaternion()),pq=prevQ[b.name];if(pq&&freeze<=0){const w=2*Math.acos(Math.min(1,Math.abs(q.dot(pq))))/dt,pw=prevW[b.name];
         if(pw!==undefined&&T>.5&&T-lastHit>.15)hit('saccade '+b.name,Math.abs(w-pw)-14,T);prevW[b.name]=w}prevQ[b.name]=q}};
-    for(const op of SCN[name]){if(op[0]==='tp'){model.position.set(op[1],0,op[2]);GY=gH(op[1],op[2]);model.position.y=GY;for(let i=0;i<20;i++)update(dt)}else if(op[0]==='go')QDIR={x:op[1],z:op[2],m:op[3]};else if(op[0]==='joy')J={x:op[1],y:op[2]};else if(op[0]==='atk')attack();else if(op[0]==='head')strike();else for(let k=0;k<Math.round(op[1]/dt);k++)frame()}
+    for(const op of SCN[name]){if(op[0]==='tp'){model.position.set(op[1],0,op[2]);GY=gH(op[1],op[2]);model.position.y=GY;for(let i=0;i<20;i++)update(dt)}else if(op[0]==='go')QDIR={x:op[1],z:op[2],m:op[3]};else if(op[0]==='joy')J={x:op[1],y:op[2]};else if(op[0]==='atk')attack();else if(op[0]==='head')strike();else if(op[0]==='jump')jumpPress();else if(op[0]==='rel')JP.hold=false;else for(let k=0;k<Math.round(op[1]/dt);k++)frame()}
     out[name]=Object.fromEntries(Object.entries(R).filter(([k,v])=>v.max>0))}
   return out}
 // ---------- ennemi n°1 : korrigan
@@ -594,7 +614,7 @@ document.getElementById('tr').onclick=e=>{const on=!e.currentTarget.classList.co
 function camUpd(dt){const P=model.position,lk=LOCK&&EN.alive;CM.idle+=dt;
   if(lk&&!CM.free){const d=P.clone().sub(EN.p);const ty=Math.atan2(d.x,d.z);let dd=ty-CM.yaw;dd=Math.atan2(Math.sin(dd),Math.cos(dd));CM.yaw+=dd*(1-Math.exp(-5*dt))}
   else if(!CM.free&&CM.idle>1.2&&speed>.4){let dd=yaw+Math.PI-CM.yaw;dd=Math.atan2(Math.sin(dd),Math.cos(dd));CM.yaw+=dd*(1-Math.exp(-1.2*dt))} // suivi paresseux derrière le perso
-  const look=lk?P.clone().lerp(EN.p,.4).setY(1):v3(P.x,1+GY+jy*.5,P.z);ctl.target.lerp(look,dt?1-Math.exp(-8*dt):1);
+  const look=lk?P.clone().lerp(EN.p,.4).setY(1):v3(P.x,1+(JP.on&&GY>JP.y0?JP.y0+(GY-JP.y0)*.35:GY)+jy*.5,P.z);ctl.target.lerp(look,dt?1-Math.exp(-8*dt):1);
   const cp=Math.cos(CM.pitch);cam.position.set(ctl.target.x+Math.sin(CM.yaw)*cp*CM.dist,ctl.target.y+Math.sin(CM.pitch)*CM.dist,ctl.target.z+Math.cos(CM.yaw)*cp*CM.dist);cam.lookAt(ctl.target);
   sun.position.set(P.x+3,6,P.z+4);sun.target.position.copy(P);
   if(lk){ret.visible=true;ret.position.copy(EN.p).add(v3(0,1.55,0));ret.quaternion.copy(cam.quaternion);ret.rotateZ(performance.now()/400)}else ret.visible=false;
@@ -602,7 +622,8 @@ function camUpd(dt){const P=model.position,lk=LOCK&&EN.alive;CM.idle+=dt;
 // ---------- boucle
 function groundUpd(dt){const P=model.position,f=v3(Math.sin(yaw),0,Math.cos(yaw)),la=speed*.05,tg=Math.max(gBlur(P.x,P.z,f.x,f.z),.5*(gBlur(P.x,P.z,f.x,f.z)+gBlur(P.x+f.x*la,P.z+f.z*la,f.x,f.z))); // anticipe la montée
   if(!falling&&tg<GY-.3){falling=true;GV=0}
-  if(falling){GV-=GRAV*dt;GY+=GV*dt;if(GY<=tg){const v=-GV;GY=tg;falling=false;GV=0;const k=Math.min(1,v/7);LANDC=Math.max(LANDC,.07+.26*k);FL.l.g0=FL.r.g0=GY;trauma=Math.min(1,trauma+.15+.45*k);fovK=Math.max(fovK,k);sq.x=1-.3*k;thud(.3+.5*k);puff(P.clone().setY(GY+.05),(6+16*k)|0)}}
+  if(falling){let g=GRAV;if(JP.on){if(GV>0&&!JP.hold)g*=2.6;else if(JP.hold&&Math.abs(GV)<1.6)g*=.5;else if(GV<0)g*=1.5}GV-=g*dt;GY+=GV*dt;
+    if(GY<tg&&GV>0)GY=tg;else if(GY<=tg){const v=-GV;GY=tg;falling=false;GV=0;const k=Math.min(1,v/7)*(JP.on?.75:1);JP.on=false;LANDC=Math.max(LANDC,.07+.26*k);FL.l.g0=FL.r.g0=GY;trauma=Math.min(1,trauma+.15+.45*k);fovK=Math.max(fovK,k);sq.x=1-.3*k;thud(.3+.5*k);puff(P.clone().setY(GY+.05),(6+16*k)|0)}}
   else GY=lerp(GY,tg,1-Math.exp(-(tg>GY?16:20)*dt));
   LANDC=lerp(LANDC,0,1-Math.exp(-5*dt)); /* réception : le granit s'écrase puis se relève */
   const sk=(gH(P.x+f.x*.35,P.z+f.z*.35)-gH(P.x-f.x*.35,P.z-f.z*.35))/.7;slopeK=lerp(slopeK,THREE.MathUtils.clamp(sk,-.7,.7)*gw,1-Math.exp(-6*dt))}
@@ -611,13 +632,13 @@ function update(dt){
   if(freeze>0){freeze-=dt;B.head.position.x+=(Math.random()-.5)*.02;if(EN.alive)EN.g.position.set(EN.p.x+(Math.random()-.5)*.06,EN.p.y,EN.p.z+(Math.random()-.5)*.06);return}
   if(!QA)enemyUpd(dt);
   sq.v+=(-(sq.x-1)*320-sq.v*11)*dt;sq.x+=sq.v*dt;if(t<0)B.head.scale.setScalar(1);
-  const slamT=$('tGrab')+$('tLift')+$('tHold'),lockA=atk&&atk.id===3&&atk.t>ATK[3].s,r=loco(dt,t>=0&&t>slamT&&t<slamT+$('tSlam')+.45+.25||lockA);
+  jumpTick(dt);const slamT=$('tGrab')+$('tLift')+$('tHold'),lockA=atk&&atk.id===3&&atk.t>ATK[3].s,r=loco(dt,t>=0&&t>slamT&&t<slamT+$('tSlam')+.45+.25||lockA);
   if(pending){pending=false;kick();STG=assist(6.5,3.5);HB_.v=3;t=0;impacted=false;big=r>.45;hopped=big;jumping=big;if(big){const T=$('tGrab')+$('tLift')+$('tHold')+$('tSlam');vy=GRAV*T/2;jy=0}}
   if(jumping||jy>0){vy-=GRAV*dt;jy=Math.max(0,jy+vy*dt);if(jy===0&&vy<0)jumping=false}groundUpd(dt);model.position.y=GY+jy;airW=lerp(airW,jumping||falling?1:0,1-Math.exp(-14*dt));
   for(const n in own)own[n].identity();
   if(atk&&atk.tg&&atk.t<ATK[atk.id].s+ATK[atk.id].a)homeTo(atk.tg,dt,1.45,HB_);
   if(t>=0&&STG&&t<slamT+$('tSlam'))homeTo(STG,dt,.95,HB_);if(t<0)STG=null;
-  rLoco=r;locoOwn(r);for(const n in own)LO[n].copy(own[n]);
+  rLoco=r;locoOwn(r);jumpPose();for(const n in own)LO[n].copy(own[n]);
   pb=lerp(pb,t>=0?1:0,1-Math.exp(-(t>=0?14:5)*dt));
   if(t>=0&&strikePose(dt)){plantedWeapon();smoothArms(dt);return}
   if(!(atk&&attackPose(dt,r))){applyPose();locoBob(r);terrainLegs(dt);footLock(dt);feet(0,0);steps(r);computeCarry();if(!PI0&&t<0&&!atk)portInit();CP=PI0?portPose():null;if(CP){CARRY.G.copy(CP.G);CARRY.d.copy(CP.d)}holdWeapon(CARRY.G,CARRY.d,0,PI0?PORT.roll+DYN.roll:0);carryHands()}
