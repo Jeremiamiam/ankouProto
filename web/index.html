@@ -138,14 +138,14 @@ function loco(dt,lock){
     let d=ty-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));const dy=d*(1-Math.exp(-8*dt));yaw+=dy;yawRate=lerp(yawRate,dy/Math.max(dt,1e-3),1-Math.exp(-8*dt))}else yawRate=lerp(yawRate,0,1-Math.exp(-8*dt));
   if(I.m<=.12&&!lock){MV.set(Math.sin(yaw),0,Math.cos(yaw))}model.rotation.y=yaw;model.position.addScaledVector(MV,speed*dt);
   gw=lerp(gw,speed>.05?1:0,1-Math.exp(-8*dt));
-  const r=THREE.MathUtils.smoothstep(speed,WALK,$('vRun')),stride=lerp(CYC.walk.stride,CYC.run.stride,r)/2;
+  const r=THREE.MathUtils.smoothstep(speed,WALK,$('vRun')),stride=lerp(CYC.walk.stride,CYC.run.stride,r);
   phase+=speed/(2*stride)*Math.PI*2*dt;
   modeEl.textContent=speed<.05?"à l'arrêt":r<.5?'marche '+speed.toFixed(1)+' m/s':'course '+speed.toFixed(1)+' m/s';
   return r;
 }
 // clés : 0 contact G · 1 descente · 2 passage · 3 montée · 4 contact D · 5 descente · 6 passage · 7 montée   (radians ; cuisse − = avant, genou + = plié, pied + = pointe en bas)
 const CYC={
- walk:{th:[-.45,-.3,0,.28,.45,.32,-.08,-.42],kn:[.04,.22,.05,.08,.18,.75,.95,.3],ft:[-.28,0,0,.25,.5,.45,.15,-.15],py:[0,-.045,.03,.012,0,-.045,.03,.012],lean:.06,tw:.09,roll:.07,stance:.56,stride:.62},
+ walk:{th:[-.45,-.3,0,.28,.45,.32,-.08,-.42],kn:[.04,.22,.05,.08,.18,.75,.95,.3],ft:[-.28,0,0,.25,.5,.45,.15,-.15],py:[0,-.045,.03,.012,0,-.045,.03,.012],lean:.13,tw:.09,roll:.07,stance:.56,stride:.62},
  run:{th:[-.6,-.25,.45,.55,.15,-.55,-1.0,-.85],kn:[.35,.8,.2,1.25,1.95,1.85,1.2,.55],ft:[0,.2,.6,.55,.4,.2,0,-.1],py:[-.02,-.085,.02,.07,-.02,-.085,.02,.07],lean:.3,tw:.14,roll:.02,stance:.3,stride:1.05}};
 const cyc=(a,u)=>{const n=a.length,x=((u%1)+1)%1*n,i=Math.floor(x),f=x-i,p0=a[(i-1+n)%n],p1=a[i],p2=a[(i+1)%n],p3=a[(i+2)%n];return .5*(2*p1+(-p0+p2)*f+(2*p0-5*p1+4*p2-p3)*f*f+(-p0+3*p1-3*p2+p3)*f*f*f)};
 const cycB=(k,u,r)=>lerp(cyc(CYC.walk[k],u),cyc(CYC.run[k],u),r);
@@ -163,9 +163,10 @@ function locoOwn(r){
   const g=gw,breathe=Math.sin(performance.now()/700)*.015*(1-g),P=phase;
   // buste : penché selon la vitesse + l'accélération, s'incline dans les virages
   const lean=(lerp(CYC.walk.lean,CYC.run.lean,r)*g+THREE.MathUtils.clamp(acc*.05,-.15,.2))+breathe;
+  const lag=cycB('py',U()-.07,r)*g,lag2=cycB('py',U()-.035,r)*g; // l'impact remonte le corps avec retard
   set('spine_01',qx(lean*.6));
-  set('spine_02',qy(-lerp(.14,.2,r)*Math.sin(P)*g).multiply(qx(lean*.4+lerp(.02,.06,r)*g*Math.sin(2*P-.6))));
-  set('head',qx(-lean*.5)); // le regard reste à l'horizon
+  set('spine_02',qy(-lerp(.14,.2,r)*Math.sin(P)*g).multiply(qx(lean*.4-lag2*1.1)));
+  set('head',qx(-lean*.5-lag*lerp(2.2,1.6,r))); // le regard reste à l'horizon + hochement décalé
   set('pelvis',qy(lerp(CYC.walk.tw,CYC.run.tw,r)*Math.sin(P)*g).multiply(qz(lerp(CYC.walk.roll,CYC.run.roll,r)*Math.cos(P)*g-THREE.MathUtils.clamp(yawRate*.06*speed/4,-.2,.2))));
   for(const[s,off,sg]of[['l',0,-1],['r',Math.PI,1]]){const p=P+off,sw=Math.max(0,Math.cos(p)),st=Math.max(0,-Math.cos(p));
     const u=U()+(s==='r'?.5:0),th=cycB('th',u,r)*g,kn=cycB('kn',u,r)*g,ft=cycB('ft',u,r)*g;
@@ -182,9 +183,9 @@ function locoBob(r){const bob=bobY(r);
 const FL={l:{lock:false,w:0,p:new THREE.Vector3(),c:1},r:{lock:false,w:0,p:new THREE.Vector3(),c:1}};
 function footLock(dt){model.updateMatrixWorld(true);
   for(const s of['l','r']){const f=FL[s],c=stanceOf(s,rLoco)?-1:1;
-    if(gw>.25&&airW<.3){if(f.c>0&&c<=0){f.lock=true;f.p.copy(B['foot_'+s].getWorldPosition(new THREE.Vector3()));f.p.y=Math.max(f.p.y,ANK)}if(c>.05)f.lock=false}else f.lock=false;
-    f.c=c;f.w=lerp(f.w,f.lock?1:0,1-Math.exp(-(f.lock?40:18)*dt));
-    if(f.w>.01)ikChain('thigh_'+s,'calf_'+s,'foot_'+s,'pelvis',f.p.clone(),f.w,v3(0,0,1),RW['foot_'+s].clone())}}
+    if(gw>.25&&airW<.3&&!NOLOCK){if(f.c>0&&c<=0){f.lock=true;f.p.copy(B['foot_'+s].getWorldPosition(new THREE.Vector3()));f.p.y=Math.max(f.p.y,ANK)}if(c>.05)f.lock=false}else f.lock=false;
+    f.c=c;f.w=lerp(f.w,f.lock?1:0,1-Math.exp(-(f.lock?26:16)*dt));
+    if(f.w>.01)ikChain('thigh_'+s,'calf_'+s,'foot_'+s,'pelvis',f.p.clone(),f.w,v3(0,0,1),D['foot_'+s].clone().multiply(RW['foot_'+s]))}} // le pied garde son déroulé talon → plat → pointe
 function steps(r){if(gw<.3)return;for(const s of['l','r']){const c=stanceOf(s,r)?-1:1;if(lastC[s]>0&&c<=0){step(r,s)}lastC[s]=c}}
 function step(r,s){thud(lerp(.15,.45,r));trauma=Math.min(1,trauma+lerp(.0,.12,r));const f=B['foot_'+s].getWorldPosition(new THREE.Vector3());puff(f,lerp(4,14,r)|0)}
 // ---------- coup de tête
@@ -264,7 +265,7 @@ function feet(plantW,heel){model.updateMatrixWorld(true);
     let tg=null,w=0;const pl=FOOT0[s].clone();pl.z+=plantZ;
     if(plantW>0){tg=fm.clone().lerp(pl,plantW);tg.y=Math.max(tg.y,ANK-model.position.y);w=1}
     else if(airW<.5){const c=capW('foot_'+s),bot=Math.min(c.a.y,c.b.y)-c.r,lack=FB0[s]-bot;if(lack>.004||fw.y<ANK-.003){tg=fm.clone();tg.y=Math.max(fm.y+Math.max(0,lack),ANK)-model.position.y;w=1;heel=0}}
-    if(tg)ikChain('thigh_'+s,'calf_'+s,'foot_'+s,'pelvis',model.localToWorld(tg),w,v3(0,0,1),qx(heel).multiply(RW['foot_'+s]))}}
+    if(tg)ikChain('thigh_'+s,'calf_'+s,'foot_'+s,'pelvis',model.localToWorld(tg),w,v3(0,0,1),plantW>0?qx(heel).multiply(RW['foot_'+s]):D['foot_'+s].clone().multiply(RW['foot_'+s]))}}
 // ---------- combo à l'arme : fauche / coup vertical / estoc (startup, active, recovery)
 const lerpV=(a,b,k)=>a.clone().lerp(b,k),lerpN=(a,b,k)=>a.clone().lerp(b,k).normalize();
 const SHR=new THREE.Vector3();let HK2=0,ROLL=0;
@@ -529,6 +530,20 @@ const clock=new THREE.Clock(),prev=new THREE.Vector3();let paused=false;const pz
 const togglePause=()=>{paused=!paused;pz.textContent=paused?'▶':'❚❚';pz.classList.toggle('on',paused)};
 pz.addEventListener('pointerdown',e=>{e.preventDefault();togglePause()});addEventListener('keydown',e=>{if(e.code==='KeyP'||e.code==='Escape')togglePause()});
 if(QA)window.QA={ready:false,run:()=>qaRun()};
+let NOLOCK=false;
+window.CYCLE_TEST=(mode,lock)=>{qaReset();NOLOCK=!lock;const dt=1/60,joy=mode==='walk'?-.62:-1;for(let i=0;i<20;i++)update(dt);J={x:0,y:joy};
+  for(let i=0;i<120;i++)update(dt); // mise en vitesse
+  const out={speed:+speed.toFixed(2),r:+rLoco.toFixed(2)},F=[],z0=model.position.z;let prev={l:null,r:null},contacts={l:[],r:[]},slip=[],ground=0,both=0,air=0,N=180,bobs=[];
+  for(let i=0;i<N;i++){update(dt);model.updateMatrixWorld(true);const T=i*dt;bobs.push(B.pelvis.getWorldPosition(new THREE.Vector3()).y);
+    let onG=0;for(const s of['l','r']){const c=capW('foot_'+s),low=Math.min(c.a.y,c.b.y)-c.r,fp=B['foot_'+s].getWorldPosition(new THREE.Vector3()),st=stanceOf(s,rLoco);
+      if(st){onG++;if(prev[s])slip.push(Math.hypot(fp.x-prev[s].x,fp.z-prev[s].z)/dt);else contacts[s].push({T,z:fp.z})}prev[s]=st?fp:null}
+    if(onG===2)both++;if(onG===0)air++;if(onG>0)ground++}
+  const dist=model.position.z-z0,steps=contacts.l.length+contacts.r.length,allc=contacts.l.concat(contacts.r).sort((a,b)=>a.T-b.T);
+  const stepLen=allc.length>1?(allc[allc.length-1].z-allc[0].z)/(allc.length-1):0;
+  Object.assign(out,{distance_3s:+dist.toFixed(2),vitesse_mesuree:+(dist/(N*dt)).toFixed(2),pas_par_s:+(steps/(N*dt)).toFixed(2),longueur_pas:+stepLen.toFixed(2),
+    appui_pct:+(100*(slip.length/2+contacts.l.length/2+contacts.r.length/2)/N).toFixed(0),double_appui_pct:+(100*both/N).toFixed(0),suspension_pct:+(100*air/N).toFixed(0),
+    glisse_moy_ms:+(slip.reduce((a,b)=>a+b,0)/Math.max(1,slip.length)).toFixed(2),glisse_max_ms:+Math.max(0,...slip).toFixed(2),bob_cm:+((Math.max(...bobs)-Math.min(...bobs))*100).toFixed(1)});
+  NOLOCK=false;return out};
 const ORTHO=new THREE.OrthographicCamera(-1.5,1.5,1.45,-.25,.1,50);
 window.SHEET=(mode,k)=>{const r=mode==='run'?1:0;EN.alive=false;EN.g.visible=false;t=-1;atk=null;pb=0;gw=1;rLoco=r;speed=r?$('vRun'):WALK;phase=k/8*2*Math.PI;model.position.set(0,0,0);yaw=0;model.rotation.y=0;
   for(const n in own)own[n].identity();locoOwn(r);applyPose();locoBob(r);model.updateMatrixWorld(true);computeCarry();if(!PI0)portInit();CP=PI0?portPose():null;if(CP){CARRY.G.copy(CP.G);CARRY.d.copy(CP.d)}holdWeapon(CARRY.G,CARRY.d,0,PI0?PORT.roll:0);carryHands();
