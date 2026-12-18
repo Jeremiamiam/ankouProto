@@ -23,7 +23,7 @@ details label{display:flex;flex-direction:column;font-size:11px;margin-top:6px}
 <label>Marche → course (m/s) <input type="range" id="vRun" min="2.5" max="6" step=".1" value="4.2"></label>
 <label>Saisie <input type="range" id="tGrab" min=".08" max="1" step=".02" value=".2"></label>
 <label>Lever <input type="range" id="tLift" min=".1" max="1.5" step=".02" value=".26"></label>
-<label>Armé (pause) <input type="range" id="tHold" min="0" max="1" step=".02" value=".1"></label>
+<label>Armé (pause) <input type="range" id="tHold" min="0" max="1" step=".02" value=".16"></label>
 <label>Frappe <input type="range" id="tSlam" min=".04" max=".5" step=".01" value=".09"></label>
 <label>Hitstop ms <input type="range" id="hit" min="0" max="300" step="10" value="120"></label>
 <label>Secousse <input type="range" id="shake" min="0" max=".3" step=".01" value=".12"></label>
@@ -110,15 +110,15 @@ function locoOwn(r){
   // buste : penché selon la vitesse + l'accélération, s'incline dans les virages
   const lean=(lerp(.05,.32,r)*g+THREE.MathUtils.clamp(acc*.05,-.15,.2))+breathe;
   set('spine_01',qx(lean*.6));
-  set('spine_02',qy(-lerp(.14,.3,r)*Math.sin(P)*g).multiply(qx(lean*.4+lerp(.02,.06,r)*g*Math.sin(2*P-.6))));
+  set('spine_02',qy(-lerp(.14,.2,r)*Math.sin(P)*g).multiply(qx(lean*.4+lerp(.02,.06,r)*g*Math.sin(2*P-.6))));
   set('head',qx(-lean*.5)); // le regard reste à l'horizon
   set('pelvis',qy(.1*Math.sin(P)*g).multiply(qz(.05*Math.cos(P)*g*(1-r)-THREE.MathUtils.clamp(yawRate*.06*speed/4,-.2,.2))));
   for(const[s,off,sg]of[['l',0,-1],['r',Math.PI,1]]){const p=P+off,sw=Math.max(0,Math.cos(p)),st=Math.max(0,-Math.cos(p));
     const th=-lerp(.42,.85,r)*Math.sin(p)*g;
     const kn=(lerp(.4,1.5,r)*sw*sw+lerp(.12,.38,r)*st*Math.max(0,Math.sin(p)+.3)+.06)*g; // swing replié + compression au contact
     set('thigh_'+s,qx(th));set('calf_'+s,qx(kn));set('foot_'+s,qx(-(th+kn)*.75+lerp(.15,.35,r)*st*Math.max(0,-Math.sin(p))*g)); // poussée orteils
-    const arm=lerp(.3,1.3,r)*Math.sin(p-.25)*g; // bras en léger retard (overlap)
-    set('upperarm_'+s,qx(arm).multiply(qz(sg*lerp(.12,-.45,r)*g)));set('lowerarm_'+s,qx(-lerp(.18,1.6,r)*g-Math.max(0,-arm)*.5))}
+    const arm=lerp(.3,.8,r)*Math.sin(p-.25)*g; // bras en léger retard (overlap)
+    set('upperarm_'+s,qx(arm).multiply(qz(sg*lerp(.12,-.12,r)*g)));set('lowerarm_'+s,qx(-lerp(.18,1.35,r)*g))}
 }
 const bobY=r=>{const g=gw,dl=lerp(.15,.4,r);return g*lerp(.035,.09,r)*(.5-.5*Math.cos(2*(phase-dl)))-g*lerp(.02,.06,r)};
 function locoBob(r){const bob=bobY(r);
@@ -129,34 +129,51 @@ function steps(r){if(gw<.3)return;for(const[s,off]of[['l',0],['r',Math.PI]]){con
 function step(r,s){thud(lerp(.15,.45,r));trauma=Math.min(1,trauma+lerp(.0,.12,r));const f=B['foot_'+s].getWorldPosition(new THREE.Vector3());puff(f,lerp(4,14,r)|0)}
 // ---------- coup de tête
 const ease={io:t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,in3:t=>t*t*t,out:t=>1-(1-t)*(1-t)};
-let jumping=false,vy=0,jy=0,airW=0;const GRAV=22;let t=-1,pending=false,freeze=0,impacted=false,trauma=0,fovK=0;const sq={x:1,v:0};const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let big=false,hopped=false,jumping=false,vy=0,jy=0,airW=0;const GRAV=22;let t=-1,pending=false,freeze=0,impacted=false,trauma=0,fovK=0;const sq={x:1,v:0};const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function strike(){if(ready&&t<0)pending=true}
 document.getElementById('go').addEventListener('pointerdown',e=>{e.preventDefault();strike()});
 const H_UP=v3(0,2.25,-.05),H_BACK=v3(0,2.35,-.4),H_GND=v3(0,.3,.45),NECK=new THREE.Vector3(),tmp=new THREE.Vector3();
-let rLoco=0;function strikePose(dt){
+let rLoco=0;const SH=new THREE.Vector3();
+function strikePose(dt){
   t+=dt;const P={g:$('tGrab'),l:$('tLift'),h:$('tHold'),s:$('tSlam'),rec:.55};let a=t;
-  let hp=null,hr=0,w=1,lean=0,crouch=0,tw=0;
-  if(a<P.g){const e=ease.io(a/P.g);w=e;lean=.12*e;crouch=.3*e}
-  else if((a-=P.g)<P.l){const e=ease.out(a/P.l);tw=e;hp=H_UP;hr=-.3*e;lean=lerp(.12,-.1,e);crouch=lerp(.3,-.05,ease.out(Math.min(1,a/P.l*1.4)))}
-  else if((a-=P.l)<P.h){const e=ease.out(a/Math.max(P.h,1e-3));tw=1;hp=H_UP.clone().lerp(H_BACK,e);hr=lerp(-.3,-.75,e);lean=lerp(-.1,-.3,e);crouch=-.05}
-  else if((a-=P.h)<P.s){const e=Math.pow(a/P.s,4);tw=1;hp=H_BACK.clone().lerp(H_GND,e);hp.y+=Math.sin(e*Math.PI)*.35;hr=lerp(-.75,1.6,e);lean=lerp(-.3,.95,e);crouch=e}
-  else if((a-=P.s)<.45){const e=a/.45;tw=1;hp=H_GND;hr=1.6;lean=.95+.12*Math.sin(Math.min(1,e*2.2)*Math.PI)*(1-e);crouch=1+.15*Math.sin(Math.min(1,e*2.2)*Math.PI)*(1-e);
-     if(!impacted){impacted=true;freeze=$('hit')/1000;trauma=1;fovK=1;sq.x=.7;sq.v=0;burst(model.localToWorld(H_GND.clone()));thump()}}
-  else if((a-=.45)<P.rec){const e=ease.io(a/P.rec);tw=1-e;hp=H_GND;hr=lerp(1.6,0,e);lean=lerp(.95,0,e);crouch=1-e;w=1-ease.in3(e)}
+  const K=big?1.6:1; // cambrure
+  let th=null,tw=0,w=1,lean=0,crouch=0,hit=false;
+  if(a<P.g){const e=ease.io(a/P.g);w=e;lean=.15*e;crouch=.35*e}
+  else if((a-=P.g)<P.l){const e=ease.out(a/P.l);tw=e;th=lerp(60,100,e);lean=lerp(.15,-.3*K,e);crouch=lerp(.35,-.05,e);
+     if(!hopped&&a/P.l>.5){hopped=true;jumping=true;vy=GRAV*(P.l*.5+P.h+P.s)/2}}
+  else if((a-=P.l)<P.h){const e=ease.out(a/Math.max(P.h,1e-3));tw=1;th=lerp(100,100+35*K,e);lean=lerp(-.3*K,-.6*K,e);crouch=-.05}
+  else if((a-=P.h)<P.s){const e=Math.pow(a/P.s,3);tw=1;th=lerp(100+35*K,-60,e);lean=lerp(-.6*K,1.1,e);crouch=e}
+  else if((a-=P.s)<.45){const e=a/.45,o=Math.sin(Math.min(1,e*2.2)*Math.PI)*(1-e);tw=1;th=-60;hit=true;lean=1.1+.12*o;crouch=1+.15*o;
+     if(!impacted){impacted=true;freeze=$('hit')/1000;trauma=1;fovK=1;sq.x=.65;sq.v=0;thump()}}
+  else if((a-=.45)<P.rec){const e=ease.io(a/P.rec);tw=1-e;th=-60;lean=lerp(1.1,0,e);crouch=1-e;w=1-ease.in3(e)}
   else{t=-1;return false}
   const M=model.quaternion,Mi=M.clone().invert();
-  set('spine_01',qx(lean*.5));set('spine_02',qx(lean*.5));set('head',qx(hr));
+  set('spine_01',qx(lean*.5));set('spine_02',qx(lean*.5));set('pelvis',qx(Math.min(0,lean)*.3));
   for(const[s,k]of[['l',1],['r',.75]]){for(const[n,q]of[['thigh_',qx(-.55*crouch)],['calf_',qx(1.0*crouch)],['foot_',qx(-.45*crouch)]]){
-      own[n+s].copy(q).slerp(LO[n+s],gw);own[n+s].slerp(n==='thigh_'?qx(-1.0*k):n==='calf_'?qx(1.7*k):qx(-.3),airW)}}
-  const kb=Math.min(1,t/.18);const place=()=>{if(kb<1)for(const n in own)own[n].copy(LO[n].clone().slerp(own[n],ease.io(kb)));applyPose();const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert();B.pelvis.position.copy(RP.pelvis).add(v3(0,lerp(-.28*crouch,bobY(rLoco),gw)*(1-airW),0).applyQuaternion(rq));
-    model.updateMatrixWorld(true);NECK.copy(RP.head);B.head.parent.localToWorld(NECK);
-    const target=hp?NECK.clone().lerp(model.localToWorld(hp.clone()),tw):NECK.clone();B.head.position.copy(B.head.parent.worldToLocal(target));B.head.scale.set(1/Math.sqrt(sq.x),sq.x,1/Math.sqrt(sq.x));B.head.updateMatrixWorld(true)};
-  place();
-  const hq=M.clone().multiply(qx(hr)),c=B.head.getWorldPosition(tmp).add(v3(0,.2,0).applyQuaternion(hq)),side=v3(1,0,0).applyQuaternion(hq);
-  ikArm('l',c.clone().add(side.clone().multiplyScalar(.27)),w);ikArm('r',c.clone().add(side.clone().multiplyScalar(-.27)),w);
+      own[n+s].copy(q).slerp(LO[n+s],gw*(1-airW));const tk=big?1:.45;own[n+s].slerp(n==='thigh_'?qx(-1.0*k*tk):n==='calf_'?qx(1.7*k*tk):qx(-.3*tk),airW)}}
+  const kb=Math.min(1,t/.12);if(kb<1)for(const n in own)own[n].copy(LO[n].clone().slerp(own[n],ease.io(kb)));
+  applyPose();const rq=B.root.getWorldQuaternion(new THREE.Quaternion()).invert();
+  B.pelvis.position.copy(RP.pelvis).add(v3(0,lerp(-.4*crouch,bobY(rLoco),gw)*(1-airW),0).applyQuaternion(rq));
+  model.updateMatrixWorld(true);NECK.copy(RP.head);B.head.parent.localToWorld(NECK);
+  // arc de marteau : centre de la tête au bout des bras tendus, autour du milieu des épaules
+  let hr=0,target=NECK.clone();
+  if(th!==null){
+    SH.copy(B.upperarm_l.getWorldPosition(tmp)).add(B.upperarm_r.getWorldPosition(new THREE.Vector3())).multiplyScalar(.5);const Sm=model.worldToLocal(SH.clone());
+    const Rr=IK.l.L1+IK.l.L2+.04;let tr=th*Math.PI/180;
+    const gA=Math.asin(THREE.MathUtils.clamp((.24-model.position.y-Sm.y)/Rr,-1,1));tr=Math.max(tr,gA); // ne passe jamais sous le sol
+    const cM=Sm.clone().add(v3(0,Math.sin(tr),Math.cos(tr)).multiplyScalar(Rr));
+    hr=Math.PI/2-tr;const piv=cM.clone().sub(v3(0,.2,0).applyQuaternion(qx(hr)));
+    target.lerp(model.localToWorld(piv),tw);hr*=tw;
+    if(hit&&!dustDone){dustDone=true;const g=model.localToWorld(cM.clone());g.y=0;burst(g)}
+  }
+  if(!hit)dustDone=false;
+  set('head',qx(hr));applyPose();B.pelvis.position.copy(RP.pelvis).add(v3(0,lerp(-.4*crouch,bobY(rLoco),gw)*(1-airW),0).applyQuaternion(rq));
+  model.updateMatrixWorld(true);B.head.position.copy(B.head.parent.worldToLocal(target));B.head.scale.set(1/Math.sqrt(sq.x),sq.x,1/Math.sqrt(sq.x));B.head.updateMatrixWorld(true);
+  const hq=M.clone().multiply(qx(hr)),c=B.head.getWorldPosition(new THREE.Vector3()).add(v3(0,.2,0).applyQuaternion(hq)),side=v3(1,0,0).applyQuaternion(hq);
+  ikArm('l',c.clone().add(side.clone().multiplyScalar(.24)),w);ikArm('r',c.clone().add(side.clone().multiplyScalar(-.24)),w);
   return true;
 }
-
+let dustDone=false;
 function ikArm(s,TW,w){
   const u=B['upperarm_'+s],l=B['lowerarm_'+s],h=B['hand_'+s],A=IK[s],sg=s==='l'?1:-1,V=THREE.Vector3;
   model.updateMatrixWorld(true);const Sm=model.worldToLocal(u.getWorldPosition(new V())),Tm=model.worldToLocal(TW.clone());
@@ -175,7 +192,7 @@ function update(dt){
   if(freeze>0){freeze-=dt;B.head.position.x+=(Math.random()-.5)*.02;return}
   sq.v+=(-(sq.x-1)*320-sq.v*11)*dt;sq.x+=sq.v*dt;if(t<0)B.head.scale.setScalar(1);
   const r=loco(dt,false);
-  if(pending){pending=false;t=0;impacted=false;jumping=r>.45;if(jumping){const T=$('tGrab')+$('tLift')+$('tHold')+$('tSlam');vy=GRAV*T/2;jy=0}}
+  if(pending){pending=false;t=0;impacted=false;big=r>.45;hopped=big;jumping=big;if(big){const T=$('tGrab')+$('tLift')+$('tHold')+$('tSlam');vy=GRAV*T/2;jy=0}}
   if(jumping||jy>0){vy-=GRAV*dt;jy=Math.max(0,jy+vy*dt);if(jy===0&&vy<0)jumping=false}model.position.y=jy;airW=lerp(airW,jumping?1:0,1-Math.exp(-14*dt));
   for(const n in own)own[n].identity();
   rLoco=r;locoOwn(r);for(const n in own)LO[n].copy(own[n]);
