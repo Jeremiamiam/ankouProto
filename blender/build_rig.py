@@ -10,7 +10,7 @@ dg = bpy.context.evaluated_depsgraph_get()
 parts = [('Bassin.001','C','pelvis'),('Cylinder','C','spine_01'),('Corps.RTK.Yoy','C','spine_02'),('Head.2','C','head'),('Cylinder.003','C','weapon_r')]
 for sd in 'lr':
     s = sd.upper()
-    parts += [('Jambe.003',s,'upperarm_'+sd),('Jambe.001',s,'upperarm_'+sd),('Jambe.004',s,'lowerarm_'+sd),('Cube',s,'hand_'+sd),
+    parts += [('Jambe.001',s,'upperarm_'+sd),('Jambe.004',s,'lowerarm_'+sd),('Cube',s,'hand_'+sd),
               ('Jambe.002',s,'thigh_'+sd),('Jambe',s,'calf_'+sd),('Pied',s,'foot_'+sd)]
 verts, faces, vg = [], [], {}
 for on, side, bone in parts:

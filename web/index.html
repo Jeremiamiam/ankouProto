@@ -61,7 +61,7 @@ fetch('ankou_rig.txt').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);retur
     B.weapon_r.scale.setScalar(0);
     for(const s of['l','r']){const P0=n=>B[n+s].getWorldPosition(new THREE.Vector3()),u=P0('upperarm_'),l=P0('lowerarm_'),h=P0('hand_');
       IK['upperarm_'+s]={L1:u.distanceTo(l),L2:l.distanceTo(h),dU:l.clone().sub(u).normalize(),dL:h.clone().sub(l).normalize()};
-      const t0=P0('thigh_'),c0=P0('calf_'),f0=P0('foot_');IK['thigh_'+s]={L1:t0.distanceTo(c0),L2:c0.distanceTo(f0),dU:c0.clone().sub(t0).normalize(),dL:f0.clone().sub(c0).normalize()};FOOT0[s]=f0} // arme retirée
+      const t0=P0('thigh_'),c0=P0('calf_'),f0=P0('foot_');IK['thigh_'+s]={L1:t0.distanceTo(c0),L2:c0.distanceTo(f0),dU:c0.clone().sub(t0).normalize(),dL:f0.clone().sub(c0).normalize()};FOOT0[s]=f0;const sg=s==='l'?1:-1,hd=IK['upperarm_'+s].dL.clone();HB[s]=basisQ(hd,v3(-sg,0,0)).invert()} // arme retirée
     st.remove();ready=true;
   },e=>{st.textContent='Erreur modèle : '+e.message})}).catch(e=>{st.textContent='Erreur chargement : '+e.message});
 // pose : deltas dans l'espace du perso, composés le long de la chaîne
@@ -172,8 +172,13 @@ function strikePose(dt){
   if(!hit)dustDone=false;
   set('head',qx(hr));applyPose();B.pelvis.position.copy(RP.pelvis).add(pelOff());feet(still*(1-airW),heel*(1-airW));
   model.updateMatrixWorld(true);B.head.position.copy(B.head.parent.worldToLocal(target));B.head.scale.set(1/Math.sqrt(sq.x),sq.x,1/Math.sqrt(sq.x));B.head.updateMatrixWorld(true);
-  const hq=M.clone().multiply(qx(hr)),c=B.head.getWorldPosition(new THREE.Vector3()).add(v3(0,.2,0).applyQuaternion(hq)),side=v3(1,0,0).applyQuaternion(hq);
-  ikArm('l',c.clone().add(side.clone().multiplyScalar(.24)),w);ikArm('r',c.clone().add(side.clone().multiplyScalar(-.24)),w);
+  // prise « trésor de Zelda » : mains sous la mâchoire, doigts vers le haut, paumes contre la tête
+  const hqM=qx(hr),hp0=B.head.getWorldPosition(new THREE.Vector3());
+  for(const[s,sg]of[['l',1],['r',-1]]){
+    const wristW=hp0.clone().add(v3(sg*GRIP.x,GRIP.y,GRIP.z).applyQuaternion(M.clone().multiply(hqM)));
+    const up=v3(0,1,0).applyQuaternion(hqM),inw=v3(-sg,0,0).applyQuaternion(hqM);
+    const endQ=basisQ(up,inw).multiply(HB[s]).multiply(RW['hand_'+s]);
+    ikChain('upperarm_'+s,'lowerarm_'+s,'hand_'+s,'spine_02',wristW,w,v3(sg*.9,-.5,-.1).normalize(),endQ)}
   return true;
 }
 let dustDone=false;
@@ -191,6 +196,10 @@ function ikChain(a,b,c,par,TW,w,pole,endQ){
   h.quaternion.slerp(qL.clone().invert().multiply(endQ||qL.clone().multiply(RW[b].clone().invert()).multiply(RW[c])),w);
 }
 function ikArm(s,TW,w){const sg=s==='l'?1:-1;ikChain('upperarm_'+s,'lowerarm_'+s,'hand_'+s,'spine_02',TW,w,v3(sg*.8,-.2,-.6).normalize())}
+// repères main au repos (direction de l'os, paume vers le corps)
+const GRIP={x:.24,y:-.12,z:.03},HB={};
+function basisQ(dir,nrm){const d=dir.clone().normalize(),n=nrm.clone().sub(d.clone().multiplyScalar(nrm.dot(d))).normalize(),b=new THREE.Vector3().crossVectors(d,n);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(n,d,b))}
 // pieds : plantés (frappe sur place) ou simplement empêchés de passer sous le sol
 const ANK=.093;
 function feet(plantW,heel){model.updateMatrixWorld(true);
